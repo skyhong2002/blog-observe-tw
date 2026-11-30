@@ -504,8 +504,17 @@ describe('/tech/ server page and its switches', () => {
     expectOneBlock($);
   });
 
-  test('a gateway failure is thrown to the error page, which keeps one method block on /tech/', async () => {
+  test('a temporary gateway failure preserves the tech heading and shows a local notice', async () => {
     gateway.answer = () => Promise.reject(new PublicGatewayError('/api/tech', 503));
+    const $ = render(await TechPage());
+    expect($('h1').text()).toContain('部落格使用的技術');
+    expect($('[role="alert"]').text()).toContain('暫時無法載入');
+    expect(blogTable($).length).toBe(0);
+    expectOneBlock($);
+  });
+
+  test('a malformed success still throws to the error page, which keeps one method block on /tech/', async () => {
+    gateway.answer = () => Promise.reject(new PublicGatewayError('/api/tech', 200));
     await expect(TechPage()).rejects.toBeInstanceOf(PublicGatewayError);
     for (const page of [<ErrorPage key="error" error={new Error('boom')} retry={() => undefined} />, <NotFound key="404" />]) {
       const $ = render(page);

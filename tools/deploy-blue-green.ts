@@ -13,6 +13,7 @@ import {
   SwitchFailure,
 } from '../app/src/edge/deployment.ts';
 import { verifyArchive } from '../app/src/edge/release-integrity.ts';
+import { requirePublicSite } from '../app/src/edge/site-readiness.ts';
 import { readSlot, type SlotRelease, validateRelease } from '../app/src/edge/slot.ts';
 import { atomicJson, type EdgeState, parseState, SLOTS, type Slot, slotOf, stateRoot } from '../app/src/edge/state.ts';
 import { anchorReceipt, verifyReceiptAnchor } from './build-receipt-anchor.ts';
@@ -71,7 +72,7 @@ async function requireHealth(slot: Slot) {
   const body = (await response.json()) as { ok?: boolean; port?: number };
   if (!response.ok || body.ok !== true || body.port !== SLOTS[slot].gateway) throw Error('slot_health_failed');
 }
-async function ready(slot: Slot) {
+async function ready(slot: Slot, verifyPublicSite = true) {
   // Pre-migration ready records have the legacy origin. Keep automatic and manual rollback verifiable.
   const descriptor = await readSlot(slot);
   const readyFile = join(root, 'ready', `${slot}.json`);
@@ -99,6 +100,7 @@ async function ready(slot: Slot) {
   const blogHtml = await blogPage.text();
   if (blogPage.status !== 200) throw new ReadinessFailure(`slot_probe_failed:${TAG_PROBE.page}`, [502, 503, 504].includes(blogPage.status));
   if (!blogHtml.includes('編輯標籤')) throw Error('slot_blog_tag_line_missing');
+  if (verifyPublicSite) await requirePublicSite((path, accept) => probe(path, SLOTS[slot].gateway, accept));
   const auth = await probe('/auth/google', SLOTS[slot].gateway);
   await auth.body?.cancel();
   const location = new URL(auth.headers.get('location') ?? 'http://invalid');
@@ -259,7 +261,7 @@ async function prepare(slot: Slot, directory: string, sourceDirectory: string, p
   });
   console.log(JSON.stringify({ prepared: slot, commit, assets, switched: false }));
 }
-async function checkPrepared(slot: Slot): Promise<SlotRelease & { source: string }> {
+async function checkPrepared(slot: Slot, verifyPublicSite = true): Promise<SlotRelease & { source: string }> {
   const descriptor = await readSlot(slot);
   const record = JSON.parse(await readFile(join(root, 'ready', `${slot}.json`), 'utf8'));
   const buildId = (await readFile(join(descriptor.release, 'web/.next/BUILD_ID'), 'utf8')).trim();
@@ -276,7 +278,7 @@ async function checkPrepared(slot: Slot): Promise<SlotRelease & { source: string
     await verifyReceiptAnchor(root, descriptor.release, descriptor.commit);
   }
   await requirePrivacyRelease(descriptor.commit, (floor, target) => git(record.source, 'merge-base', '--is-ancestor', floor, target));
-  await ready(slot);
+  await ready(slot, verifyPublicSite);
   return { ...descriptor, source: record.source };
 }
 const acknowledge = (state: EdgeState) => acknowledgeEdge(state, probe);
@@ -284,7 +286,7 @@ async function switchSlot(slot: Slot, bootstrap: boolean, rollback: boolean) {
   const before = await current();
   if (bootstrap ? before !== null : before === null) throw Error('wrong_bootstrap_mode');
   if (before?.active === slot) throw Error('already_active');
-  const descriptor = await checkPrepared(slot);
+  const descriptor = await checkPrepared(slot, !rollback);
   if (!rollback) {
     await git(descriptor.source, 'fetch', 'origin');
     if (descriptor.commit !== (await git(descriptor.source, 'rev-parse', 'origin/main'))) throw Error('main_changed_do_not_switch');
@@ -300,7 +302,7 @@ async function switchSlot(slot: Slot, bootstrap: boolean, rollback: boolean) {
       next,
       acknowledge,
       checkOld: async () => {
-        await checkPrepared(before!.active);
+        await checkPrepared(before!.active, false);
       },
       publishRollback: async (restored) => {
         await atomicJson(join(root, 'transitions', `${restored.generation}.json`), {

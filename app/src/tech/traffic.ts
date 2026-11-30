@@ -40,7 +40,7 @@ export function parseTrafficSites(value: unknown): Record<string, TrafficSite> {
       !(site.sourceUrl === null || typeof site.sourceUrl === 'string') ||
       !(
         site.errorCode === null ||
-        ['robots', 'waf', 'rate-limit', 'http-error', 'not-html', 'timeout', 'network', 'address'].includes(String(site.errorCode))
+        ['robots', 'waf', 'rate-limit', 'http-error', 'not-html', 'timeout', 'network', 'dns', 'address'].includes(String(site.errorCode))
       ) ||
       !Array.isArray(site.detections)
     )
@@ -86,7 +86,7 @@ export function parseTrafficSites(value: unknown): Record<string, TrafficSite> {
       observedAt: site.observedAt as string | null,
       lastAttemptAt: String(site.lastAttemptAt),
       sourceUrl: site.sourceUrl as string | null,
-      errorCode: site.errorCode as string | null,
+      errorCode: site.errorCode === 'dns' ? 'network' : (site.errorCode as string | null),
       detections,
     };
   }

@@ -34,6 +34,17 @@ describe('traffic technology reads', () => {
     expect(projectTrafficSite()).toMatchObject({ status: 'not-observed', lastAttemptAt: null, detections: [] });
     expect(() => parseTrafficSites({ sites: { bad: { ...site, observedAt: null } }, notChecked: [] })).toThrow();
   });
+  it('keeps valid sites when another host reports the upstream DNS error', () => {
+    const parsed = parseTrafficSites({
+      sites: {
+        'example.tw': site,
+        'offline.tw': { ...site, observedAt: null, sourceUrl: null, errorCode: 'dns', detections: [] },
+      },
+      notChecked: [],
+    });
+    expect(parsed['example.tw']).toMatchObject({ detections: site.detections });
+    expect(parsed['offline.tw']).toMatchObject({ status: 'failed', errorCode: 'network', detections: [] });
+  });
   it('uses loopback credentials, coalesces reads, expires at 60 seconds and never caches failure', async () => {
     let now = 0;
     const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => Response.json(payload()));

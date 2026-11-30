@@ -91,9 +91,9 @@ test('flag: /tech/ is a 404 while off, before the gateway is read', () => {
   assert.ok(body);
   const [off, read, mismatch] = body.statements.map((s) => s.getText());
   assert.equal(off, 'if (!techPublicEnabled()) notFound();');
-  assert.equal(read, 'const baseline = await publicJsonOrNull<TechStats>(techApiPath());');
+  assert.match(read, /const baseline = await publicJsonOrNull<TechStats>\(techApiPath\(\)\)\.catch/);
   // The gateway's own 404 while the site is on is said on the page, not turned into a 404 or an empty result.
-  assert.equal(mismatch, 'if (!baseline) return <TechUnavailable />;');
+  assert.match(mismatch, /return <TechUnavailable temporary=/);
   assert.match(source('app/tech/page.tsx'), /^export const dynamic = 'force-dynamic';$/m);
   assert.match(source('app/tech/page.tsx'), /^export const metadata = staticPageMetadata\('\/tech\/'\);$/m);
 });

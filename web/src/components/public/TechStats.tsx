@@ -492,7 +492,7 @@ export default function TechStatsView({
  * The site has /tech/ on but the gateway answered 404 for /api/tech (its own
  * switch is off): said plainly, with no counts, no table and no guess.
  */
-export function TechUnavailable() {
+export function TechUnavailable({ temporary = false }: { temporary?: boolean }) {
   return (
     <div className="space-y-5 pb-8">
       <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">部落格使用的技術</h1>
@@ -500,7 +500,7 @@ export function TechUnavailable() {
         role="alert"
         className="rounded-xl border border-zinc-300 p-6 text-sm leading-6 text-zinc-600 dark:border-zinc-800 dark:text-zinc-400"
       >
-        技術觀測資料目前沒有開放讀取。
+        {temporary ? '技術觀測資料暫時無法載入，請稍後再試。' : '技術觀測資料目前沒有開放讀取。'}
       </p>
       <FooterMethod page />
     </div>

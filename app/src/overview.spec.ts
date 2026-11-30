@@ -205,7 +205,7 @@ describe('read-only frontend projection', () => {
       await app.close();
     }
   });
-  it('reads each homepage independently and rejects overflow without retaining completed content', async () => {
+  it('bounds non-home requests below the total overview limit and rejects overflow without retaining completed content', async () => {
     let release!: () => void;
     const barrier = new Promise<void>((resolve) => {
       release = resolve;
@@ -215,18 +215,22 @@ describe('read-only frontend projection', () => {
       return [sql.includes('AS blogs,') ? [{ blogs: 1, posts: 1, updatedAt: null }] : []];
     });
     const pool = { query };
-    const pending = Array.from({ length: 8 }, () => loadOverview(pool));
+    const pending = Array.from({ length: 6 }, () => loadOverview(pool));
     try {
-      expect(query).toHaveBeenCalledTimes(48);
+      expect(query).toHaveBeenCalledTimes(36);
       await expect(loadOverview(pool)).rejects.toThrow('topic_cache_busy');
-      expect(query).toHaveBeenCalledTimes(48);
+      expect(query).toHaveBeenCalledTimes(36);
+      const homeReads = Array.from({ length: 2 }, () => loadOverview(pool, { home: true }));
+      await expect(loadOverview(pool, { home: true })).rejects.toThrow('topic_cache_busy');
+      release();
+      expect((await Promise.all(homeReads)).every((result) => 'view' in result && result.view === 'home')).toBe(true);
     } finally {
       release();
     }
     const results = await Promise.all(pending);
     expect(results.every((r) => r.cacheSeconds === 0)).toBe(true);
     await loadOverview(pool);
-    expect(query).toHaveBeenCalledTimes(54);
+    expect(query).toHaveBeenCalledTimes(50);
   });
   it('returns separate indexed counts and the actual collection timestamp', async () => {
     const responses = [

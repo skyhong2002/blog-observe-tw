@@ -17,7 +17,7 @@ import { registerCollectionCount } from './collection-count.ts';
 import { registerContentRoutes } from './content/routes.ts';
 import { recordRobotsObservations } from './crawl/robots-observations.ts';
 import { createDb } from './db/client.ts';
-import { createHomeCandidates, loadOverview } from './overview.js';
+import { createOverviewCandidates, loadOverview } from './overview.js';
 import { overviewFailureDetails } from './overview-diagnostics.ts';
 import { withPostTags } from './post-tags.ts';
 import { crawlIntervalHours, postingIntervalHours } from './posting-interval.js';
@@ -114,7 +114,7 @@ export async function buildApp(config, { logger = false, store = null, warmPubli
   registerFavicons(app);
   registerSimilarwebTraffic(app, pool);
   const relationReads = await registerRelationRoutes(app, pool, { publicOrigin: config.publicOrigin });
-  const candidates = warmPublicReads ? createHomeCandidates(pool) : undefined;
+  const candidates = warmPublicReads ? createOverviewCandidates(pool) : undefined;
   registerAiRoutes(app, pool);
   registerTopicRoutes(app, pool);
   registerSearchRoutes(
@@ -447,6 +447,7 @@ export async function buildApp(config, { logger = false, store = null, warmPubli
     const refresh = async () => {
       if (Date.now() - lastRead < SNAPSHOT_REFRESH_MS * 2) {
         for (const [name, warm] of [
+          ['latest-articles', candidates.warmArticles],
           ['home-recent', candidates.warmRecent],
           ['home-mentions', candidates.warmMentions],
           ['relation-map', relationReads.warm],

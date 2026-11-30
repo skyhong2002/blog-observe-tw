@@ -13,7 +13,7 @@ const overviewCaches = new WeakMap();
 const HOME_POST_TAG_LIMIT = 3;
 /**
  * @param {any} pool
- * @param {{ home?: boolean, view?: string, onFailure?: (details: unknown) => void, candidates?: ReturnType<typeof createHomeCandidates> }} options
+ * @param {{ home?: boolean, view?: string, onFailure?: (details: unknown) => void, candidates?: ReturnType<typeof createOverviewCandidates> }} options
  */
 export function loadOverview(pool, { home = false, view = home ? 'home' : 'full', onFailure, candidates } = {}) {
   let cache = overviewCaches.get(pool);
@@ -21,25 +21,32 @@ export function loadOverview(pool, { home = false, view = home ? 'home' : 'full'
     cache = new TopicResponseCache(60000, 1);
     overviewCaches.set(pool, cache);
   }
-  return cache.get(`overview:${view}`, async () => {
-    switch (view) {
-      case 'home':
-        return loadHomeProjection(pool, { onFailure, candidates });
-      case 'articles':
-        return projectOverviewArticles(pool, await readOverviewPosts(pool), onFailure);
-      case 'tags': {
-        const [[tags], [[{ updatedAt }]]] = await Promise.all([
-          readOverviewTags(pool),
-          overviewRead(pool, 'full.totals', () =>
-            pool.query("SELECT MAX(last_crawl_success_at) AS updatedAt FROM blogs WHERE status='verified'"),
-          ),
-        ]);
-        return { tags, updatedAt };
+  return cache.get(
+    `overview:${view}`,
+    async () => {
+      switch (view) {
+        case 'home':
+          return loadHomeProjection(pool, { onFailure, candidates });
+        case 'articles': {
+          const ids = await candidates?.articles().catch(() => undefined);
+          return projectOverviewArticles(pool, await readOverviewPosts(pool, ids), onFailure);
+        }
+        case 'tags': {
+          const [[tags], [[{ updatedAt }]]] = await Promise.all([
+            readOverviewTags(pool),
+            overviewRead(pool, 'full.totals', () =>
+              pool.query("SELECT MAX(last_crawl_success_at) AS updatedAt FROM blogs WHERE status='verified'"),
+            ),
+          ]);
+          return { tags, updatedAt };
+        }
+        default:
+          return loadProjection(pool, { onFailure });
       }
-      default:
-        return loadProjection(pool, { onFailure });
-    }
-  });
+    },
+    // Reserve two of the eight slots so article and ranking traffic cannot block every homepage read.
+    view === 'home' ? 8 : 6,
+  );
 }
 export function invalidateOverviewCache(pool) {
   overviewCaches.get(pool)?.clear();
@@ -85,14 +92,25 @@ const homePostFields =
 const homeRecentOrder = 'ORDER BY latest.published_at DESC,latest.id DESC,b.id';
 const homeRecentSource = `FROM blogs b ${latestJoin} WHERE b.status='verified' AND latest.published_at IS NOT NULL`;
 
-export function createHomeCandidates(pool) {
+const publicPosts =
+  "FROM posts p JOIN blogs b ON b.id=p.blog_id WHERE b.status='verified' AND (p.published_at IS NULL OR p.published_at<=UTC_TIMESTAMP())";
+const latestPostOrder = 'ORDER BY p.published_at DESC,p.id DESC';
+
+export function createOverviewCandidates(pool) {
   const snapshot = new SharedSnapshot();
+  const articles = new SharedSnapshot(30_000);
   const readMentions = () => readHomeMentionCandidates(pool);
   const readRecent = async () => {
     const [rows] = await pool.query(`SELECT latest.id,latest.blog_id ${homeRecentSource} ${homeRecentOrder} LIMIT 40`);
     return rows.map((row) => [Number(row.id), Number(row.blog_id)]);
   };
+  const readArticles = async () => {
+    const [rows] = await pool.query(`SELECT p.id,p.blog_id ${publicPosts} ${latestPostOrder} LIMIT 240`);
+    return rows.map((row) => [Number(row.id), Number(row.blog_id)]);
+  };
   return {
+    articles: () => articles.get('latest', readArticles),
+    warmArticles: () => articles.warm('latest', readArticles),
     mentions: () => snapshot.get('mentions', readMentions),
     recent: () => snapshot.get('recent', readRecent),
     warmMentions: () => snapshot.warm('mentions', readMentions),
@@ -202,11 +220,15 @@ async function loadHomeProjection(pool, { onFailure, candidates } = {}) {
   };
 }
 
-function readOverviewPosts(pool) {
+function readOverviewPosts(pool, candidates) {
+  if (candidates?.length === 0) return Promise.resolve([[]]);
   return overviewRead(pool, 'full.posts', () =>
-    pool.query(`SELECT p.id,p.guid,p.title,p.url,p.summary,p.author,p.published_at AS publishedAt,p.image_url AS imageUrl,
-      b.slug AS blogSlug,b.name AS blogName FROM posts p JOIN blogs b ON b.id=p.blog_id
-      WHERE b.status='verified' AND (p.published_at IS NULL OR p.published_at<=UTC_TIMESTAMP()) ORDER BY p.published_at DESC,p.id DESC LIMIT 200`),
+    pool.query(
+      `SELECT p.id,p.guid,p.title,p.url,p.summary,p.author,p.published_at AS publishedAt,p.image_url AS imageUrl,
+      b.slug AS blogSlug,b.name AS blogName ${publicPosts}
+      ${candidates ? 'AND (p.id, p.blog_id) IN (?)' : ''} ${latestPostOrder} LIMIT 200`,
+      candidates ? [candidates] : [],
+    ),
   );
 }
 

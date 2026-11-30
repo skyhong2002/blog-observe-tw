@@ -9,6 +9,7 @@ import BlogTech, { BlogTechPending } from '@/components/BlogTech';
 import BlogTopicCloud from '@/components/BlogTopicCloud';
 import BlogTopics from '@/components/BlogTopics';
 import { MediaWordCloudPending } from '@/components/MediaWordCloud';
+import SectionBoundary from '@/components/SectionBoundary';
 import SimilarwebTraffic from '@/components/SimilarwebTraffic';
 import SourceProfile from '@/components/SourceProfile';
 import { plainText } from '@/lib/api';
@@ -52,7 +53,13 @@ export default async function BlogDetailPage({ params }: Props) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumb) }} />
       <SourceProfile
         blog={{ ...blog, canonicalPath: page.canonicalPath }}
-        beforeContent={<BlogRelations slug={blog.slug} />}
+        beforeContent={
+          <SectionBoundary label="部落格關係">
+            <Suspense fallback={null}>
+              <BlogRelations slug={blog.slug} />
+            </Suspense>
+          </SectionBoundary>
+        }
         cloud={
           <Suspense fallback={<MediaWordCloudPending />}>
             <BlogTopicCloud slug={blog.slug} />
@@ -71,9 +78,21 @@ export default async function BlogDetailPage({ params }: Props) {
           </>
         }
       />
-      <BlogMentions slug={blog.slug} />
-      <BlogTopics slug={blog.slug} />
-      <BlogInference slug={blog.slug} />
+      <SectionBoundary label="部落格引用">
+        <Suspense fallback={null}>
+          <BlogMentions slug={blog.slug} />
+        </Suspense>
+      </SectionBoundary>
+      <SectionBoundary label="共同話題">
+        <Suspense fallback={null}>
+          <BlogTopics slug={blog.slug} />
+        </Suspense>
+      </SectionBoundary>
+      <SectionBoundary quiet>
+        <Suspense fallback={null}>
+          <BlogInference slug={blog.slug} />
+        </Suspense>
+      </SectionBoundary>
     </>
   );
 }
