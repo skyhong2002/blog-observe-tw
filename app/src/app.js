@@ -17,7 +17,7 @@ import { registerCollectionCount } from './collection-count.ts';
 import { registerContentRoutes } from './content/routes.ts';
 import { recordRobotsObservations } from './crawl/robots-observations.ts';
 import { createDb } from './db/client.ts';
-import { loadOverview } from './overview.js';
+import { createHomeCandidates, loadOverview } from './overview.js';
 import { overviewFailureDetails } from './overview-diagnostics.ts';
 import { withPostTags } from './post-tags.ts';
 import { crawlIntervalHours, postingIntervalHours } from './posting-interval.js';
@@ -42,6 +42,7 @@ import { registerApiStatus } from './v1/api-status.ts';
 import { iconManifest, registerFavicons } from './v1/favicon-routes.ts';
 import { iconUrl } from './v1/icons.ts';
 import { buildOpenApi } from './v1/openapi.ts';
+import { SNAPSHOT_REFRESH_MS } from './shared-snapshot.ts';
 import { registerPublicApi } from './v1/routes.ts';
 import { registerSimilarwebTraffic } from './v1/similarweb-routes.ts';
 
@@ -60,7 +61,7 @@ const opml = (title, items) => {
 };
 const sameOrigin = (request, origin) => !request.headers.origin || request.headers.origin === origin;
 
-export async function buildApp(config, { logger = false, store = null } = {}) {
+export async function buildApp(config, { logger = false, store = null, warmPublicReads = !store } = {}) {
   const app = Fastify({
     logger: logger
       ? {
@@ -112,7 +113,8 @@ export async function buildApp(config, { logger = false, store = null } = {}) {
   });
   registerFavicons(app);
   registerSimilarwebTraffic(app, pool);
-  registerRelationRoutes(app, pool, { publicOrigin: config.publicOrigin });
+  const relationReads = await registerRelationRoutes(app, pool, { publicOrigin: config.publicOrigin });
+  const candidates = warmPublicReads ? createHomeCandidates(pool) : undefined;
   registerAiRoutes(app, pool);
   registerTopicRoutes(app, pool);
   registerSearchRoutes(
@@ -194,6 +196,7 @@ export async function buildApp(config, { logger = false, store = null } = {}) {
     try {
       return await loadOverview(pool, {
         view,
+        candidates,
         onFailure: (details) =>
           request.log.error(
             { operation: 'overview', view: view ?? 'full', ...details },
@@ -434,6 +437,38 @@ export async function buildApp(config, { logger = false, store = null } = {}) {
   };
   app.route({ method: ['GET', 'HEAD'], url: '/', handler });
   app.route({ method: ['GET', 'HEAD'], url: '/*', handler });
+  if (candidates) {
+    let timer;
+    let stopped = false;
+    let lastRead = Date.now();
+    app.addHook('onRequest', async (request) => {
+      if (request.routeOptions.url === '/api/overview' || request.routeOptions.url === '/api/relations') lastRead = Date.now();
+    });
+    const refresh = async () => {
+      if (Date.now() - lastRead < SNAPSHOT_REFRESH_MS * 2) {
+        for (const [name, warm] of [
+          ['home-recent', candidates.warmRecent],
+          ['home-mentions', candidates.warmMentions],
+          ['relation-map', relationReads.warm],
+        ]) {
+          if (stopped) return;
+          try {
+            await warm();
+          } catch {
+            app.log.warn({ operation: 'public-read-warmup', projection: name }, 'public read warmup failed');
+          }
+        }
+      }
+      if (!stopped) timer = setTimeout(refresh, SNAPSHOT_REFRESH_MS).unref();
+    };
+    app.addHook('onListen', async () => {
+      timer = setTimeout(refresh, 0).unref();
+    });
+    app.addHook('onClose', async () => {
+      stopped = true;
+      clearTimeout(timer);
+    });
+  }
   app.addHook('onClose', async () => {
     if (!store) await own.close();
   });

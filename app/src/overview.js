@@ -2,7 +2,8 @@ import { readBlogGenres } from './blog-genres/store.ts';
 import { overviewFailureDetails, overviewRead } from './overview-diagnostics.ts';
 import { loadPostTags } from './post-tags.ts';
 import { publicPost } from './public-post.ts';
-import { loadHomeMentions } from './relations/home-feed.ts';
+import { loadHomeMentions, readHomeMentionCandidates } from './relations/home-feed.ts';
+import { SharedSnapshot } from './shared-snapshot.ts';
 import { TopicResponseCache } from './topics/cache.ts';
 import { iconManifest } from './v1/favicon-routes.ts';
 import { iconUrl } from './v1/icons.ts';
@@ -10,7 +11,11 @@ import { iconUrl } from './v1/icons.ts';
 const overviewCaches = new WeakMap();
 /** The homepage's narrow columns show at most three tags per title (lists show POST_TAG_LIMIT). */
 const HOME_POST_TAG_LIMIT = 3;
-export function loadOverview(pool, { home = false, view = home ? 'home' : 'full', onFailure } = {}) {
+/**
+ * @param {any} pool
+ * @param {{ home?: boolean, view?: string, onFailure?: (details: unknown) => void, candidates?: ReturnType<typeof createHomeCandidates> }} options
+ */
+export function loadOverview(pool, { home = false, view = home ? 'home' : 'full', onFailure, candidates } = {}) {
   let cache = overviewCaches.get(pool);
   if (!cache) {
     cache = new TopicResponseCache(60000, 1);
@@ -19,7 +24,7 @@ export function loadOverview(pool, { home = false, view = home ? 'home' : 'full'
   return cache.get(`overview:${view}`, async () => {
     switch (view) {
       case 'home':
-        return loadHomeProjection(pool, { onFailure });
+        return loadHomeProjection(pool, { onFailure, candidates });
       case 'articles':
         return projectOverviewArticles(pool, await readOverviewPosts(pool), onFailure);
       case 'tags': {
@@ -74,15 +79,60 @@ const authorsSql = (limit) => `SELECT chosen.id,chosen.displayName,chosen.blogSl
 export const HOME_AUTHORS_SQL = authorsSql(8);
 export const FULL_AUTHORS_SQL = authorsSql(200);
 
+const homeRecentFields = 'b.id,b.slug,b.name,b.url,b.last_published_at AS lastPublishedAt';
+const homePostFields =
+  'latest.id latestPostId,latest.title latestPostTitle,latest.url latestPostUrl,latest.published_at latestPostPublishedAt';
+const homeRecentOrder = 'ORDER BY latest.published_at DESC,latest.id DESC,b.id';
+const homeRecentSource = `FROM blogs b ${latestJoin} WHERE b.status='verified' AND latest.published_at IS NOT NULL`;
+
+export function createHomeCandidates(pool) {
+  const snapshot = new SharedSnapshot();
+  const readMentions = () => readHomeMentionCandidates(pool);
+  const readRecent = async () => {
+    const [rows] = await pool.query(`SELECT latest.id,latest.blog_id ${homeRecentSource} ${homeRecentOrder} LIMIT 40`);
+    return rows.map((row) => [Number(row.id), Number(row.blog_id)]);
+  };
+  return {
+    mentions: () => snapshot.get('mentions', readMentions),
+    recent: () => snapshot.get('recent', readRecent),
+    warmMentions: () => snapshot.warm('mentions', readMentions),
+    warmRecent: () => snapshot.warm('recent', readRecent),
+  };
+}
+
+async function readHomeRecent(pool, candidates) {
+  if (candidates) {
+    if (!candidates.length) return [[]];
+    return pool.query(
+      `SELECT ${homeRecentFields},${homePostFields}
+       FROM posts latest JOIN blogs b ON b.id=latest.blog_id
+       WHERE (latest.id, latest.blog_id) IN (?) AND b.status='verified' AND latest.published_at<=UTC_TIMESTAMP()
+       ${homeRecentOrder} LIMIT 10`,
+      [candidates],
+    );
+  }
+  return pool.query(
+    `SELECT ${homeRecentFields},${homePostFields}
+     ${homeRecentSource} ${homeRecentOrder} LIMIT 10`,
+  );
+}
+
 /** Homepage needs bounded body-link evidence, eight authors and ten recent blogs.
  * Keep the full overview contract available, but do not collect unused catalog/description rows.
  * Compact recentBlogs intentionally omit description and postCount: the home sidebar only
  * renders identity, the latest article and its timestamp. Full overview retains those fields.
  * All SQL reads remain fresh and use the same admission boundary as the full projection. */
-async function loadHomeProjection(pool, { onFailure } = {}) {
+async function loadHomeProjection(pool, { onFailure, candidates } = {}) {
   let mentions;
   try {
-    mentions = await overviewRead(pool, 'home.mentions', () => loadHomeMentions(pool));
+    mentions = await overviewRead(pool, 'home.mentions', () =>
+      candidates
+        ? candidates
+            .mentions()
+            .catch(() => undefined)
+            .then((ids) => loadHomeMentions(pool, new Date(), ids))
+        : loadHomeMentions(pool),
+    );
   } catch (error) {
     // A slow/temporarily unavailable mentions query must not take down the
     // rest of the homepage. Keep the state explicit so an empty list is never
@@ -107,11 +157,8 @@ async function loadHomeProjection(pool, { onFailure } = {}) {
       (SELECT MAX(last_crawl_success_at) FROM blogs WHERE status='verified') AS updatedAt`),
     ),
   ]);
-  const [recentRows] = await overviewRead(pool, 'home.recentBlogs', () =>
-    pool.query(`SELECT b.id,b.slug,b.name,b.url,b.last_published_at AS lastPublishedAt,
-    latest.id latestPostId,latest.title latestPostTitle,latest.url latestPostUrl,latest.published_at latestPostPublishedAt
-    FROM blogs b ${latestJoin} WHERE b.status='verified' AND latest.published_at IS NOT NULL
-    ORDER BY latest.published_at DESC,latest.id DESC,b.id LIMIT 10`),
+  const [recentRows] = await overviewRead(pool, 'home.recentBlogs', async () =>
+    readHomeRecent(pool, await candidates?.recent().catch(() => undefined)),
   );
   const icons = await overviewRead(pool, 'home.icons', () => iconManifest());
   // One tag read for every article the homepage shows; a failure leaves titles untagged, never the page down.

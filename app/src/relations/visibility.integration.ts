@@ -5,7 +5,8 @@ import Fastify from 'fastify';
 import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { assertEphemeralDatabase } from '../../../tests/integration/guard.mjs';
 import { installPrivateCachePolicy } from '../cache-policy.ts';
-import { HOME_MENTIONS_SQL, loadHomeMentions } from './home-feed.ts';
+import { createHomeCandidates, loadOverview } from '../overview.js';
+import { HOME_MENTIONS_SQL, loadHomeMentions, readHomeMentionCandidates } from './home-feed.ts';
 import { parseArticleLinks } from './parser.ts';
 import { invalidateRelationCache, loadRelationCoverage, loadRelations, readRelationSnapshot, registerRelationRoutes } from './routes.ts';
 import { loadAliases, saveObservation } from './store.ts';
@@ -75,7 +76,13 @@ export async function runRelationVisibilityIntegration(pool: Pool) {
     await save(postIds[0], a, aUrl + 'one', aBody);
     await save(postIds[1], a, aUrl + 'two', `<article>${said(`<a href="${bUrl}one">B</a>`)}</article>`);
     await save(postIds[2], b, bUrl + 'one', `<article>${said(`<a href="${aUrl}one">A</a>`)}</article>`);
+    const homepage = createHomeCandidates(pool);
+    const recentIds = await homepage.recent();
+    assert.ok(recentIds.some(([postId, blogId]: number[]) => postId === postIds[2] && blogId === b));
+    const candidateIds = await readHomeMentionCandidates(pool, now);
+    assert.ok(postIds.every((id) => candidateIds.includes(id)));
     const homeInitial = await loadHomeMentions(pool, now);
+    assert.deepEqual(await loadHomeMentions(pool, now, candidateIds), homeInitial);
     check(homeInitial.items.filter((row) => row.postId === postIds[0] && row.targetBlogId === b).length === 1);
     check(homeInitial.items.every((row) => row.location === 'body' && row.contextSource === 'body'));
     check(!homeInitial.items.some((row) => row.targetDomain === new URL(unknown).hostname));
@@ -131,10 +138,14 @@ export async function runRelationVisibilityIntegration(pool: Pool) {
         } finally {
           transaction.release();
         }
-        const fresh = await loadHomeMentions(pool, now);
+        const fresh = await loadHomeMentions(pool, now, candidateIds);
         order.push('B-complete');
         check(!fresh.items.some((row) => row.targetBlogId === b));
         check(fresh.items.some((row) => row.sourceBlogId === a && row.targetBlogId === c));
+        const overview = await loadOverview(pool, { home: true, candidates: homepage });
+        assert.ok('recentBlogs' in overview);
+        assert.ok(overview.recentBlogs.every((row: { latestPost: { id: number } | null }) => row.latestPost?.id !== postIds[2]));
+        assert.ok(overview.recentBlogs.some((row: { id: number }) => row.id === a));
         release();
         check((await oldRead).items.some((row) => row.targetBlogId === b));
         order.push('A-complete');

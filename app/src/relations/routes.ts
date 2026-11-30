@@ -366,19 +366,17 @@ export async function registerRelationRoutes(
   app.addHook('onClose', async () => {
     snapshots.delete(snapshot);
   });
-  // The relation map shares each window's pairs and one set of site-wide coverage counts across all windows.
-  // Each request re-reads those pairs' articles and draws the map from
-  // the ones still public, so a withdrawn blog, article or link is gone from the next response; only additions wait
-  // for the next read.
+  // One 90-day scan supplies candidate IDs for all windows. Every response
+  // re-reads its links, source articles and verified blogs before drawing the map.
+  const basis = () => snapshot.get('relations:basis', () => readRelationBasis(pool)) as Promise<RelationBasis>;
+  const coverage = () =>
+    snapshot.get('relations:coverage', () => loadRelationCoverage(pool)) as Promise<Awaited<ReturnType<typeof loadRelationCoverage>>>;
   const read = async (days: number) => {
-    const basis = (await snapshot.get(`relations:${days}`, () => readRelationBasis(pool, days))) as RelationBasis;
+    const { generatedAt, postIds } = await basis();
+    const counts = await coverage();
     return cachedProjection(pool, `live:${days}`, 0, async () => {
-      const coverage = (await snapshot.get('relations:coverage', () => loadRelationCoverage(pool))) as Awaited<
-        ReturnType<typeof loadRelationCoverage>
-      >;
-      const now = new Date();
-      const pairs = await loadRelationPairs(pool, days, now, [...new Set(basis.pairs.map((p) => p.postId))]);
-      return projectRelationMap(pool, days, basis.generatedAt, pairs, coverage);
+      const pairs = await loadRelationPairs(pool, days, new Date(), postIds);
+      return projectRelationMap(pool, days, generatedAt, pairs, counts);
     });
   };
   app.get('/api/relations', async (request, reply) => {
@@ -464,6 +462,12 @@ export async function registerRelationRoutes(
       return reply.header('retry-after', '2').code(503).send({ error: 'mentions_unavailable' });
     }
   });
+  return {
+    async warm() {
+      await snapshot.warm('relations:basis', () => readRelationBasis(pool));
+      await snapshot.warm('relations:coverage', () => loadRelationCoverage(pool));
+    },
+  };
 }
 
 export function readBlogRelations(pool: Pool, blog: { id: number }, days: number) {
@@ -570,16 +574,17 @@ export function readBlogRelations(pool: Pool, blog: { id: number }, days: number
   });
 }
 
-type RelationBasis = { generatedAt: Date; pairs: RelationPair[] };
+type RelationBasis = { generatedAt: Date; postIds: number[] };
 /** The shared part of the map, read under the same admin-revision fence as readRelationSnapshot. */
-function readRelationBasis(pool: Pool, days: number): Promise<RelationBasis> {
-  return cachedProjection(pool, `basis:${days}`, 300000, async () => {
+function readRelationBasis(pool: Pool): Promise<RelationBasis> {
+  return cachedProjection(pool, 'basis', 300000, async () => {
     for (let attempt = 0; attempt < 2; attempt++) {
       const [[before]] = await pool.query<RowDataPacket[]>('SELECT revision FROM relation_projection_state WHERE id=1');
       const generatedAt = new Date();
-      const pairs = await loadRelationPairs(pool, days, generatedAt);
+      const pairs = await loadRelationPairs(pool, 90, generatedAt);
       const [[after]] = await pool.query<RowDataPacket[]>('SELECT revision FROM relation_projection_state WHERE id=1');
-      if (Number(before?.revision ?? 0) === Number(after?.revision ?? 0)) return { generatedAt, pairs };
+      if (Number(before?.revision ?? 0) === Number(after?.revision ?? 0))
+        return { generatedAt, postIds: [...new Set(pairs.map((pair) => pair.postId))] };
     }
     throw Error('relation_projection_changed');
   });

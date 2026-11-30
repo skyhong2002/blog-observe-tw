@@ -35,6 +35,12 @@ export class SharedSnapshot<T> {
     }
     return this.refresh(key, load);
   }
+  /** Wait for the refresh so a background sweep can warm its keys in sequence. */
+  async warm(key: string, load: () => Promise<T>) {
+    if (!this.refreshMs) return;
+    const entry = this.entries.get(key);
+    if (!entry || this.now() - entry.at >= this.refreshMs) await this.refresh(key, load);
+  }
   private refresh(key: string, load: () => Promise<T>) {
     const pending = this.flights.get(key);
     if (pending) return pending;

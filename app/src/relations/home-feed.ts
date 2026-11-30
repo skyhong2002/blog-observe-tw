@@ -40,18 +40,19 @@ const ELIGIBLE_LINK = `l.source_post_id=p.id AND l.source_blog_id=p.blog_id AND 
  * still hit the one-second statement budget with a cold buffer pool. Visibility
  * predicates are unchanged.
  */
-const mentionsSql = (
-  range: string,
-  posts: number,
-  rowLimit: string,
-  seconds = 1,
-) => `SET STATEMENT max_statement_time=${seconds} FOR WITH recent_posts AS (
- SELECT DISTINCT p.id,p.blog_id,p.published_at FROM relation_links l FORCE INDEX (relation_links_target)
- STRAIGHT_JOIN posts p ON p.id=l.source_post_id AND p.blog_id=l.source_blog_id
+const eligiblePostsSql = (range: string, limit: number, byId = false) => `
+ SELECT DISTINCT p.id,p.blog_id,p.published_at FROM ${
+   byId
+     ? 'posts p STRAIGHT_JOIN relation_links l ON l.source_post_id=p.id AND l.source_blog_id=p.blog_id'
+     : 'relation_links l FORCE INDEX (relation_links_target) STRAIGHT_JOIN posts p ON p.id=l.source_post_id AND p.blog_id=l.source_blog_id'
+ }
  STRAIGHT_JOIN blogs a ON a.id=l.source_blog_id STRAIGHT_JOIN blogs b ON b.id=l.target_blog_id
  STRAIGHT_JOIN relation_observations o ON o.post_id=p.id
  WHERE l.target_blog_id IS NOT NULL AND ${range} AND ${ELIGIBLE_LINK}
- ORDER BY p.published_at DESC,p.id DESC LIMIT ${posts}
+ ORDER BY p.published_at DESC,p.id DESC LIMIT ${limit}`;
+
+const mentionsSql = (range: string, posts: number, rowLimit: string, seconds = 1, byId = false) =>
+  `SET STATEMENT max_statement_time=${seconds} FOR WITH recent_posts AS (${eligiblePostsSql(range, posts, byId)}
 ), eligible_links AS (
  SELECT p.id postId,p.blog_id sourceBlogId,p.published_at publishedAt,
    l.ordinal,l.target_blog_id targetBlogId,
@@ -146,11 +147,28 @@ function mentionRow(r: RowDataPacket, icons: Awaited<ReturnType<typeof iconManif
     contextSource: 'body' as const,
   };
 }
-/** Fresh SQL on every overview read: a hide committed before B cannot inherit A's data. */
-export async function loadHomeMentions(pool: Pool, now = new Date()) {
+const HOME_MENTION_RANGE = 'p.published_at>=? AND p.published_at<=?';
+const HOME_CANDIDATE_MENTIONS_SQL = mentionsSql(`p.id IN (?) AND ${HOME_MENTION_RANGE}`, 9, ' LIMIT 9', 2, true);
+
+export async function readHomeMentionCandidates(pool: Pool, now = new Date()) {
+  const from = new Date(now.getTime() - HOME_MENTION_DAYS * 86400_000);
+  const [rows] = await pool.query<RowDataPacket[]>(`SET STATEMENT max_statement_time=5 FOR ${eligiblePostsSql(HOME_MENTION_RANGE, 36)}`, [
+    from,
+    now,
+    now,
+  ]);
+  return rows.map((row) => Number(row.id));
+}
+
+/** Render live text and public eligibility even when the candidate IDs came from an older read. */
+export async function loadHomeMentions(pool: Pool, now = new Date(), candidates?: readonly number[]) {
   if (!Number.isFinite(now.getTime())) throw Error('invalid_home_mention_date');
   const from = new Date(now.getTime() - HOME_MENTION_DAYS * 86400_000);
-  const [rows] = await pool.query<RowDataPacket[]>(HOME_MENTIONS_SQL, [from, now, now, now]);
+  const [rows] = candidates
+    ? candidates.length
+      ? await pool.query<RowDataPacket[]>(HOME_CANDIDATE_MENTIONS_SQL, [candidates, from, now, now, now])
+      : [[]]
+    : await pool.query<RowDataPacket[]>(HOME_MENTIONS_SQL, [from, now, now, now]);
   const icons = await iconManifest();
   return {
     days: HOME_MENTION_DAYS,

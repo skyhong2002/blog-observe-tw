@@ -72,7 +72,7 @@ it('shares site-wide coverage across map windows and drops it on invalidation', 
     expect(results.map((response) => response.statusCode)).toEqual([200, 200, 200]);
     expect(results.map((response) => response.json().coverage.totalPosts)).toEqual([1, 1, 1]);
     expect(coverageReads).toBe(1);
-    expect(pairReads).toBe(3);
+    expect(pairReads).toBe(1);
     await invalidateRelationCache(pool);
     const refreshed = await app.inject('/api/relations?days=90');
     expect(refreshed.json().coverage.totalPosts).toBe(2);
