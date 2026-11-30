@@ -13,7 +13,7 @@ import {
   SwitchFailure,
 } from '../app/src/edge/deployment.ts';
 import { verifyArchive } from '../app/src/edge/release-integrity.ts';
-import { requirePublicSite } from '../app/src/edge/site-readiness.ts';
+import { requirePublicApi, requirePublicSite } from '../app/src/edge/site-readiness.ts';
 import { readSlot, type SlotRelease, validateRelease } from '../app/src/edge/slot.ts';
 import { atomicJson, type EdgeState, parseState, SLOTS, type Slot, slotOf, stateRoot } from '../app/src/edge/state.ts';
 import { anchorReceipt, verifyReceiptAnchor } from './build-receipt-anchor.ts';
@@ -100,7 +100,11 @@ async function ready(slot: Slot, verifyPublicSite = true) {
   const blogHtml = await blogPage.text();
   if (blogPage.status !== 200) throw new ReadinessFailure(`slot_probe_failed:${TAG_PROBE.page}`, [502, 503, 504].includes(blogPage.status));
   if (!blogHtml.includes('編輯標籤')) throw Error('slot_blog_tag_line_missing');
-  if (verifyPublicSite) await requirePublicSite((path, accept) => probe(path, SLOTS[slot].gateway, accept));
+  if (verifyPublicSite) {
+    const route = (path: string, accept: string) => probe(path, SLOTS[slot].gateway, accept);
+    await requirePublicSite(route);
+    await requirePublicApi(route);
+  }
   const auth = await probe('/auth/google', SLOTS[slot].gateway);
   await auth.body?.cancel();
   const location = new URL(auth.headers.get('location') ?? 'http://invalid');

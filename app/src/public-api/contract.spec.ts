@@ -1,3 +1,6 @@
+import Fastify from 'fastify';
+import type { Pool } from 'mysql2/promise';
+import { registerApiStatus } from '../v1/api-status.ts';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../app.js';
 import { buildOpenApi } from '../v1/openapi.ts';
@@ -36,6 +39,27 @@ describe('deployed API contract registration', () => {
     expect(keys.headers['access-control-allow-origin']).toBeUndefined();
     expect((await app.inject('/api/')).headers['x-blog-outcome']).toBe('ui-down');
     await app.close();
+  });
+  it('reflects a recent public API outage while the SQL probe is healthy', async () => {
+    const app = Fastify();
+    let now = 0;
+    const pool = { query: async () => [[]] } as unknown as Pool;
+    registerApiStatus(
+      app,
+      () => undefined,
+      pool,
+      () => now,
+    );
+    app.get('/api/v1/articles', async (_request, reply) => reply.code(503).send({ error: 'unavailable' }));
+    try {
+      expect((await app.inject('/api/status')).json().status).toBe('ok');
+      expect((await app.inject('/api/v1/articles')).statusCode).toBe(503);
+      expect((await app.inject('/api/status')).json().status).toBe('degraded');
+      now = 15_000;
+      expect((await app.inject('/api/status')).json().status).toBe('ok');
+    } finally {
+      await app.close();
+    }
   });
   it('reports degraded status without leaking database failure details', async () => {
     const app = await buildApp(

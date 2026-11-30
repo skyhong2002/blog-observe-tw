@@ -12,7 +12,7 @@ export async function runPublicApiIntegration(pool: Pool) {
     posts: number[] = [],
     tags: number[] = [];
   const now = new Date(),
-    published = new Date(now.getTime() - 3600000),
+    published = new Date(Math.floor(now.getTime() / 1000) * 1000 - 3_600_000),
     app = Fastify({ exposeHeadRoutes: true });
   registerPublicApi(app, pool);
   try {
@@ -87,6 +87,20 @@ export async function runPublicApiIntegration(pool: Pool) {
       assert.equal(response.statusCode, 200);
       assert.equal(response.json().items.length, 0, 'clock skew is not permission to reveal unpublished posts');
     }
+    // Published and undated rows with the same sort key must interleave across pages by ID.
+    const undatedUrl = `https://fixture.example/${marker}/undated`;
+    const [undated] = await pool.query<ResultSetHeader>(
+      'INSERT INTO posts(blog_id,guid,url,title,published_at,created_at) VALUES(?,?,?,?,NULL,?)',
+      [blogs[0], undatedUrl, undatedUrl, marker, published],
+    );
+    posts.push(undated.insertId);
+    const combined = await app.inject(`/api/v1/articles?q=${marker}&limit=1&${window}`);
+    assert.equal(combined.statusCode, 200);
+    assert.equal(combined.json().items[0].id, undated.insertId);
+    assert.equal(combined.json().items[0].publishedAt, null);
+    const combinedNext = await app.inject(`/api/v1/articles?q=${marker}&limit=1&${window}&cursor=${combined.json().nextCursor}`);
+    assert.equal(combinedNext.statusCode, 200);
+    assert.equal(combinedNext.json().items[0].id, ids[0]);
     // v1 title search remains distinct from the website's historical body search.
     const bodyUrl = `https://public-a.example/${marker}/body-only`;
     const [bodyOnly] = await pool.query<ResultSetHeader>(

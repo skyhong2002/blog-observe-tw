@@ -578,6 +578,15 @@
       "occurrences": 3
     },
     {
+      "path": "app/src/public-api/integration.ts",
+      "digest": "f396a8d81c6687ebfc0d10d1cc0095774a85616ff028fe531b494f7027a1d508",
+      "tables": [
+        "posts"
+      ],
+      "dynamic": false,
+      "occurrences": 1
+    },
+    {
       "path": "app/src/reader/api-keys.ts",
       "digest": "6149350da667a3b4979d36d225cab6cc5acb085809af56314e158e866b644458",
       "tables": [],
@@ -587,6 +596,13 @@
     {
       "path": "app/src/reader/api-keys.ts",
       "digest": "eda0821b6ebff94fbdedad521eba1ee948bebd02f9332bc7f19cdd6e7944b1b7",
+      "tables": [],
+      "dynamic": true,
+      "occurrences": 1
+    },
+    {
+      "path": "app/src/relations/home-feed.ts",
+      "digest": "27eea27c4b0e25b1eaa1f9280ba65880ad2ba3636aeb6fc8611243c3a3388e7f",
       "tables": [],
       "dynamic": true,
       "occurrences": 1

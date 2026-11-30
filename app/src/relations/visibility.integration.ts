@@ -6,6 +6,7 @@ import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { assertEphemeralDatabase } from '../../../tests/integration/guard.mjs';
 import { installPrivateCachePolicy } from '../cache-policy.ts';
 import { createOverviewCandidates, loadOverview } from '../overview.js';
+import { registerPublicApi } from '../v1/routes.ts';
 import { HOME_MENTIONS_SQL, loadHomeMentions, readHomeMentionCandidates } from './home-feed.ts';
 import { parseArticleLinks } from './parser.ts';
 import { invalidateRelationCache, loadRelationCoverage, loadRelations, readRelationSnapshot, registerRelationRoutes } from './routes.ts';
@@ -18,6 +19,7 @@ export async function runRelationVisibilityIntegration(pool: Pool) {
   const blogIds: number[] = [],
     postIds: number[] = [];
   const app = Fastify();
+  const api = Fastify();
   let userId = 0,
     assertions = 0;
   const check = (value: unknown) => {
@@ -201,6 +203,27 @@ export async function runRelationVisibilityIntegration(pool: Pool) {
     await registerRelationRoutes(app, pool, { refreshMs: 0 });
     const baseline = (await app.inject('/api/relations?days=90')).json();
     check(edge(baseline, a, b)?.count === 2 && edge(baseline, a, b)?.share === 2 / 3 && edge(baseline, a, b)?.mutual);
+    const relationReads = await registerRelationRoutes(api, pool);
+    registerPublicApi(api, pool, relationReads.coverage);
+    await relationReads.warm();
+    const apiMap = async () => {
+      const response = await api.inject('/api/v1/relations?hours=2160');
+      assert.equal(response.statusCode, 200);
+      return response.json();
+    };
+    const v1Before = await apiMap();
+    assert.equal(edge(v1Before, a, b)?.count, 2);
+    assert.ok(v1Before.coverage.computedAt);
+    await pool.execute("UPDATE blogs SET status='rejected' WHERE id=?", [b]);
+    try {
+      const v1Hidden = await apiMap();
+      assert.equal(v1Hidden.coverage.computedAt, v1Before.coverage.computedAt);
+      assert.equal(edge(v1Hidden, a, b), undefined);
+      assert.ok(v1Hidden.nodes.every((node: { id: number }) => node.id !== b));
+    } finally {
+      await pool.execute("UPDATE blogs SET status='verified' WHERE id=?", [b]);
+    }
+    assert.equal(edge(await apiMap(), a, b)?.count, 2);
     // Pause live SQL after its pair read; the revision fence must recheck a concurrent hide.
     let release!: () => void, arrived!: () => void;
     const blocked = new Promise<void>((r) => (release = r)),
@@ -359,7 +382,7 @@ export async function runRelationVisibilityIntegration(pool: Pool) {
       ratiosConsistent: true,
     };
   } finally {
-    await app.close();
+    await Promise.all([app.close(), api.close()]);
     await invalidateRelationCache(pool);
     if (postIds.length) {
       await pool.query('DELETE FROM admin_relation_overrides WHERE source_post_id IN (?)', [postIds]);

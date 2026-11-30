@@ -35,6 +35,7 @@ export type RelationCoverage = {
   graphTruncated: boolean;
   aggregationTruncated: boolean;
   sampledAt: string | null;
+  computedAt?: string;
   method: string;
   nonBodyLinks: { sidebar: number; blogroll: number; comment: number };
 };
@@ -111,12 +112,19 @@ async function buildSnapshot(pool: Pool, days: number, now: Date, attempt = 0): 
   }
   return dto;
 }
-export async function readRelationSnapshot(pool: Pool, days: number, now = new Date()): Promise<RelationDTO> {
+export async function readRelationSnapshot(
+  pool: Pool,
+  days: number,
+  now = new Date(),
+  coverage?: Awaited<ReturnType<typeof loadRelationCoverage>>,
+): Promise<RelationDTO> {
   // Worker snapshots cannot prove visibility after a deletion/hide. Read live
   // SQL, retaining the revision fence for admin edits committed mid-query.
   for (let attempt = 0; attempt < 2; attempt++) {
     const [[before]] = await pool.query<RowDataPacket[]>('SELECT revision FROM relation_projection_state WHERE id=1');
-    const result = await loadRelations(pool, days, now);
+    const result = coverage
+      ? await projectRelationMap(pool, days, now, await loadRelationPairs(pool, days, now), coverage)
+      : await loadRelations(pool, days, now);
     const [[after]] = await pool.query<RowDataPacket[]>('SELECT revision FROM relation_projection_state WHERE id=1');
     if (Number(before?.revision ?? 0) === Number(after?.revision ?? 0)) return result;
   }
@@ -369,8 +377,8 @@ export async function registerRelationRoutes(
   // One 90-day scan supplies candidate IDs for all windows. Every response
   // re-reads its links, source articles and verified blogs before drawing the map.
   const basis = () => snapshot.get('relations:basis', () => readRelationBasis(pool)) as Promise<RelationBasis>;
-  const coverage = () =>
-    snapshot.get('relations:coverage', () => loadRelationCoverage(pool)) as Promise<Awaited<ReturnType<typeof loadRelationCoverage>>>;
+  const computeCoverage = async () => ({ ...(await loadRelationCoverage(pool)), computedAt: new Date().toISOString() });
+  const coverage = () => snapshot.get('relations:coverage', computeCoverage) as ReturnType<typeof computeCoverage>;
   const read = async (days: number) => {
     const { generatedAt, postIds } = await basis();
     const counts = await coverage();
@@ -463,9 +471,10 @@ export async function registerRelationRoutes(
     }
   });
   return {
+    coverage,
     async warm() {
       await snapshot.warm('relations:basis', () => readRelationBasis(pool));
-      await snapshot.warm('relations:coverage', () => loadRelationCoverage(pool));
+      await snapshot.warm('relations:coverage', computeCoverage);
     },
   };
 }
@@ -589,6 +598,11 @@ function readRelationBasis(pool: Pool): Promise<RelationBasis> {
     throw Error('relation_projection_changed');
   });
 }
-export function readPublicRelations(pool: Pool, days: number) {
-  return cachedProjection(pool, `global:${days}`, 300000, () => readRelationSnapshot(pool, days));
+export async function readPublicRelations(
+  pool: Pool,
+  days: number,
+  coverage?: () => Promise<Awaited<ReturnType<typeof loadRelationCoverage>>>,
+) {
+  const counts = await coverage?.();
+  return cachedProjection(pool, `global:${days}`, 300000, () => readRelationSnapshot(pool, days, new Date(), counts));
 }

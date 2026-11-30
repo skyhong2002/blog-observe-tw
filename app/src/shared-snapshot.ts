@@ -2,7 +2,7 @@
  * (homepage, /topics/, /topics/trending/), the relation map and the first page of /mentions/.
  * The user accepted (2026-10-21 for the homepage, 2026-10-22 for every often-visited page) that these may lag a few
  * minutes behind new or hidden articles, in exchange for not running the heavy aggregations on each visit while the
- * host is busy. The public v1 API stays fresh per request (v1/openapi.ts).
+ * host is busy. Public v1 reads content fresh, with independent aggregate coverage for the global relation map.
  * - younger than refreshMs: served as is;
  * - older, but younger than maxAgeMs: served as is while one background read replaces it;
  * - missing or older than maxAgeMs: the request waits for a read (shared by concurrent requests).

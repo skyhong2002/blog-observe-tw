@@ -106,7 +106,6 @@ export async function buildApp(config, { logger = false, store = null, warmPubli
     allowList: (request) => publicApiPath(request.url),
     keyGenerator: gatewayRateKey,
   });
-  registerPublicApi(app, pool);
   app.get('/api/v1/openapi.json', { config: { rateLimit: false } }, async (request) => {
     queryValues(request.query, []);
     return buildOpenApi();
@@ -114,6 +113,7 @@ export async function buildApp(config, { logger = false, store = null, warmPubli
   registerFavicons(app);
   registerSimilarwebTraffic(app, pool);
   const relationReads = await registerRelationRoutes(app, pool, { publicOrigin: config.publicOrigin });
+  registerPublicApi(app, pool, relationReads.coverage);
   const candidates = warmPublicReads ? createOverviewCandidates(pool) : undefined;
   registerAiRoutes(app, pool);
   registerTopicRoutes(app, pool);

@@ -50,25 +50,45 @@ export async function listBlogs(pool: Pool, query: ReturnType<typeof blogsQuery>
   };
 }
 export async function listArticles(pool: Pool, query: ReturnType<typeof articleQuery>) {
-  const args: unknown[] = [new Date(query.since), new Date(query.until)];
-  const where: string[] = [];
-  if (query.blog) {
-    where.push('b.slug=?');
-    args.push(query.blog);
-  }
-  if (query.q) {
-    where.push("p.title LIKE ? ESCAPE '!'");
-    args.push(`%${escapeLike(query.q)}%`);
-  }
-  if (query.after) {
-    where.push('(COALESCE(p.published_at,p.created_at)<? OR (COALESCE(p.published_at,p.created_at)=? AND p.id<?))');
-    args.push(new Date(query.after.at), new Date(query.after.at), query.after.id);
-  }
+  const limit = query.limit + 1;
+  const range = (column: 'published_at' | 'created_at') => {
+    const date = `p.${column}`;
+    const args: unknown[] = [new Date(query.since), new Date(query.until)];
+    const where = [`${date}>=?`, `${date}<=?`];
+    if (column === 'created_at') where.push('p.published_at IS NULL');
+    if (query.blog) {
+      where.push('b.slug=?');
+      args.push(query.blog);
+    }
+    if (query.q) {
+      where.push("p.title LIKE ? ESCAPE '!'");
+      args.push(`%${escapeLike(query.q)}%`);
+    }
+    if (query.after) {
+      where.push(`(${date}<? OR (${date}=? AND p.id<?))`);
+      args.push(new Date(query.after.at), new Date(query.after.at), query.after.id);
+    }
+    return {
+      args,
+      sql: `SELECT p.id,${date} sortAt FROM posts p JOIN blogs b ON b.id=p.blog_id
+        WHERE ${PUBLIC_SEARCH_SQL} AND ${where.join(' AND ')}
+        ORDER BY ${date} DESC,p.id DESC LIMIT ${limit}`,
+    };
+  };
+  const published = range('published_at');
+  const observed = range('created_at');
+  // Merge the bounded keys before fetching article text. The known-date branch
+  // can seek on published_at without COALESCE hiding the index from MariaDB.
   const [rows] = await pool.query<RowDataPacket[]>(
-    `SELECT p.id,p.title,p.url,p.summary,p.author,p.published_at publishedAt,p.updated_at updatedAt,p.created_at observedAt,p.image_url imageUrl,b.slug blogSlug,b.name blogName,COALESCE(p.published_at,p.created_at) sortAt
-    FROM posts p JOIN blogs b ON b.id=p.blog_id WHERE ${PUBLIC_SEARCH_SQL} AND COALESCE(p.published_at,p.created_at)>=? AND COALESCE(p.published_at,p.created_at)<=? ${where.length ? `AND ${where.join(' AND ')}` : ''}
-    ORDER BY COALESCE(p.published_at,p.created_at) DESC,p.id DESC LIMIT ${query.limit + 1}`,
-    args,
+    `WITH picked AS (
+      (${published.sql}) UNION ALL (${observed.sql})
+      ORDER BY sortAt DESC,id DESC LIMIT ${limit}
+    )
+    SELECT p.id,p.title,p.url,p.summary,p.author,p.published_at publishedAt,p.updated_at updatedAt,p.created_at observedAt,
+      p.image_url imageUrl,b.slug blogSlug,b.name blogName,k.sortAt
+    FROM picked k STRAIGHT_JOIN posts p ON p.id=k.id STRAIGHT_JOIN blogs b ON b.id=p.blog_id
+    ORDER BY k.sortAt DESC,k.id DESC`,
+    [...published.args, ...observed.args],
   );
   const selected = rows.slice(0, query.limit),
     last = selected.at(-1);

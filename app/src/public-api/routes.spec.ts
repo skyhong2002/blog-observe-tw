@@ -137,6 +137,7 @@ describe('public v1 route privacy and input bounds', () => {
       expect(query).toHaveBeenCalledTimes(8);
       const overflow = await app.inject('/api/v1/articles');
       expect(overflow.statusCode).toBe(503);
+      expect(overflow.headers['retry-after']).toBe('2');
       expect(overflow.headers['cache-control']).toContain('no-store');
       expect(query).toHaveBeenCalledTimes(8);
     } finally {
@@ -149,6 +150,42 @@ describe('public v1 route privacy and input bounds', () => {
     expect(head.statusCode).toBe(200);
     expect(head.body).toBe('');
     expect(query).toHaveBeenCalledTimes(9);
+  });
+  it('leaves admission available for article reads while relation projections are busy', async () => {
+    const app = Fastify();
+    apps.push(app);
+    const query = vi.fn().mockResolvedValue([[]]);
+    let started = 0;
+    let reached!: () => void;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const ready = new Promise<void>((resolve) => (reached = resolve));
+    registerPublicApi(app, { query } as unknown as Pool, async () => {
+      if (++started === 4) reached();
+      await held;
+      return {
+        observedPosts: 0,
+        totalPosts: 0,
+        failedPosts: 0,
+        noBodyPosts: 0,
+        unknownDatePosts: 0,
+        unresolvedLinks: 0,
+        truncatedPosts: 0,
+        sampledAt: null,
+        method: 'test',
+        nonBodyLinks: { sidebar: 0, blogroll: 0, comment: 0 },
+      };
+    });
+    const pending = Array.from({ length: 4 }, () => Promise.resolve(app.inject('/api/v1/relations')));
+    try {
+      await ready;
+      expect((await app.inject('/api/v1/relations')).statusCode).toBe(503);
+      expect((await app.inject('/api/v1/articles')).statusCode).toBe(200);
+      expect(started).toBe(4);
+    } finally {
+      release();
+      await Promise.all(pending);
+    }
   });
   it('normalizes unexpected SQL errors without disclosing database text', async () => {
     const { app } = setup(vi.fn().mockRejectedValue(new Error('SQL password SELECT secret')));

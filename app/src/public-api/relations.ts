@@ -42,6 +42,7 @@ export function relationsDto(
       graphTruncated: c.graphTruncated || dto.edges.length > 500,
       aggregationTruncated: c.aggregationTruncated,
       sampledAt: iso(c.sampledAt),
+      ...(c.computedAt ? { computedAt: c.computedAt } : {}),
       method: c.method,
       nonBodyLinks: { sidebar: c.nonBodyLinks.sidebar, blogroll: c.nonBodyLinks.blogroll, comment: c.nonBodyLinks.comment },
     },
