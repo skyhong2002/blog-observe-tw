@@ -30,6 +30,8 @@ export type PublicLoad<T> =
 export type PublicParser<T> = (raw: unknown, path: string) => T | null;
 
 export const CLIENT_TIMEOUT_MS = 10_000;
+// The first map request after a gateway restart also computes site-wide coverage.
+const RELATIONS_TIMEOUT_MS = 20_000;
 
 type Timer = unknown;
 export type LoaderOptions = {
@@ -48,7 +50,7 @@ export function createPublicLoader(options: LoaderOptions = {}) {
     fetch: fetcher = (path, init) => fetch(path, init),
     setTimer = (run, ms) => setTimeout(run, ms),
     clearTimer = (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
-    timeoutMs = CLIENT_TIMEOUT_MS,
+    timeoutMs,
   } = options;
 
   /** Resolves to null when `signal` aborted it; never rejects. */
@@ -58,7 +60,7 @@ export function createPublicLoader(options: LoaderOptions = {}) {
     const request = new AbortController();
     const stop = () => request.abort();
     signal.addEventListener('abort', stop);
-    const timer = setTimer(stop, timeoutMs);
+    const timer = setTimer(stop, timeoutMs ?? (kind === 'relations' ? RELATIONS_TIMEOUT_MS : CLIENT_TIMEOUT_MS));
     try {
       const init: RequestInit = {
         credentials: 'omit',

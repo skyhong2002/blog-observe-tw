@@ -35,7 +35,8 @@ export async function publicJsonOrNull<T>(path: string): Promise<T | null> {
   return result.found ? (result.body as T) : null;
 }
 
-export const overview = () => publicJson<Overview>('/api/overview');
+export const articleOverview = () => publicJson<Pick<Overview, 'posts' | 'genreStatus'>>('/api/overview?view=articles');
+export const tagOverview = () => publicJson<Pick<Overview, 'tags' | 'updatedAt'>>('/api/overview?view=tags');
 /** The homepage's bounded overview (homeOverview contract): the same shape, a few rows of each, plus body citations. */
 export const homeOverview = () => publicJson<HomeOverview>(HOME_OVERVIEW_PATH);
 /** Fresh verified-blog count for the shared footer, without catalog rows or facets. */

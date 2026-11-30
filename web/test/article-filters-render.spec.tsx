@@ -23,7 +23,7 @@ vi.mock('next/link', async () => {
   };
 });
 vi.mock('@/components/BlogIcon', () => ({ default: () => null }));
-vi.mock('@/lib/public-api', () => ({ overview: async () => ({ posts: state.posts, genreStatus: 'ready' }) }));
+vi.mock('@/lib/public-api', () => ({ articleOverview: async () => ({ posts: state.posts, genreStatus: 'ready' }) }));
 
 const posts: Post[] = [
   { id: 1, title: 'Food latest', blogSlug: 'food', blogGenres: ['food', 'travel'] },

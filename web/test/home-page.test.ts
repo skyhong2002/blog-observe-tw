@@ -53,15 +53,13 @@ test('home: the topic list reads view=home itself, a slow gateway goes to the br
   // An empty ranking leaves the list blank; FooterMethod's / block says what that means.
   assert.match(list, /\) : null;/);
   assert.doesNotMatch(list, /尚無足夠的共同話題/);
-  // public-api.ts: the reads are React's per-request cache over no-store reads, the full overview unchanged.
+  // public-api.ts: the reads are React's per-request cache over no-store reads, with separate reads for articles and tags.
   const api = source('lib/public-api.ts');
   assert.match(api, /const read = cache\(\(path: string\) => readPublic\(gatewayOrigin\(\), path\)\);/);
-  assert.match(api, /export const overview = \(\) => publicJson<Overview>\('\/api\/overview'\);/);
   assert.match(api, /export const homeOverview = \(\) => publicJson<HomeOverview>\(HOME_OVERVIEW_PATH\);/);
   assert.doesNotMatch(api, /unstable_cache|revalidate|new Map/);
-  // The full pages keep the full reads.
-  for (const page of ['app/ranking/page.tsx', 'app/articles/page.tsx', 'app/tags/page.tsx'])
-    assert.match(source(page), /await overview\(\)/, page);
+  assert.match(source('app/articles/page.tsx'), /await articleOverview\(\)/);
+  for (const page of ['app/ranking/page.tsx', 'app/tags/page.tsx']) assert.match(source(page), /await tagOverview\(\)/, page);
   assert.doesNotMatch(source('components/public/TopicRanking.tsx'), /view=home|homeTopicsApiPath/);
 });
 

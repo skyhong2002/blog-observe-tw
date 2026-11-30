@@ -86,6 +86,14 @@ async function ready(slot: Slot) {
       throw new ReadinessFailure(`slot_probe_failed:${path}`, [502, 503, 504].includes(response.status));
     if (!path.startsWith('/api/') && !/<(?:html|!DOCTYPE)/i.test(text)) throw Error('slot_html_failed');
   }
+  const relationsPath = '/api/relations?days=90';
+  const relations = await probe(relationsPath, SLOTS[slot].gateway);
+  if (relations.status !== 200) {
+    await relations.body?.cancel();
+    throw new ReadinessFailure(`slot_probe_failed:${relationsPath}`, [502, 503, 504].includes(relations.status));
+  }
+  const map = (await relations.json()) as { days?: number; nodes?: unknown; edges?: unknown } | null;
+  if (map?.days !== 90 || !Array.isArray(map.nodes) || !Array.isArray(map.edges)) throw Error('slot_relations_payload_failed');
   // A blog page always links 編輯標籤 (traffic.observe.tw), whatever traffic answers; its tags are checked apart.
   const blogPage = await probe(TAG_PROBE.page, SLOTS[slot].gateway, 'text/html');
   const blogHtml = await blogPage.text();

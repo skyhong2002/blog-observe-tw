@@ -397,6 +397,8 @@ const techCoverage = (value: unknown) => {
 
 export const PUBLIC_CONTRACTS: Record<PublicKind, (raw: unknown) => boolean> = {
   overview: (raw) => shape(raw, overviewShape),
+  articleOverview: (raw) => shape(raw, { posts: overviewShape.posts, genreStatus: overviewShape.genreStatus }),
+  tagOverview: (raw) => shape(raw, { tags: overviewShape.tags, updatedAt: nullable(text) }),
   homeOverview,
   mentions: mentionFeed,
   homeTopics,

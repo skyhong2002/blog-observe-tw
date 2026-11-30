@@ -6,7 +6,7 @@ import StateNotice from '@/components/StateNotice';
 import TableScroller from '@/components/TableScroller';
 import TagCountChartLoader from '@/components/TagCountChartLoader';
 import { isPlatformDefaultTag } from '@/lib/platform-tags';
-import { overview } from '@/lib/public-api';
+import { tagOverview } from '@/lib/public-api';
 import { staticPageMetadata } from '@/lib/seo';
 import { table } from '@/lib/table-styles';
 // Rendered per request (no-store reads, public-read.ts).
@@ -18,7 +18,7 @@ const SHOWN = 30;
 const HALF = SHOWN / 2;
 
 export default async function RankingPage() {
-  const all = await overview();
+  const all = await tagOverview();
   const skipped = all.tags.filter((t) => isPlatformDefaultTag(t.label));
   const data = { ...all, tags: all.tags.filter((t) => !isPlatformDefaultTag(t.label)) };
   const cols = (

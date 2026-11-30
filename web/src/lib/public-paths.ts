@@ -17,6 +17,8 @@ const SEGMENT = '[^/?#\\\\]{1,765}';
 /** Which payload a public path answers with; public-contracts.ts checks each kind. */
 export const PUBLIC_KINDS = [
   'overview',
+  'articleOverview',
+  'tagOverview',
   'catalog',
   'collectionCount',
   'authors',
@@ -52,7 +54,12 @@ type Rule = { kind: PublicKind; path: RegExp; query: readonly string[]; views?: 
 const blogPath = (tail: string) => new RegExp(`^/api/blogs/${SEGMENT}${tail}$`);
 const RULES: readonly Rule[] = [
   // view=home: the homepage's bounded projections (app/src/app.js, overview.js; topics/routes.ts).
-  { kind: 'overview', path: /^\/api\/overview$/, query: [], views: { home: 'homeOverview' } },
+  {
+    kind: 'overview',
+    path: /^\/api\/overview$/,
+    query: [],
+    views: { home: 'homeOverview', articles: 'articleOverview', tags: 'tagOverview' },
+  },
   { kind: 'catalog', path: /^\/api\/catalog$/, query: ['q', 'category', 'genre', 'status', 'kind', 'sort', 'dir', 'page', 'limit'] },
   { kind: 'collectionCount', path: /^\/api\/collection-count$/, query: [] },
   { kind: 'authors', path: /^\/api\/catalog\/authors$/, query: ['author', 'page', 'limit'] },

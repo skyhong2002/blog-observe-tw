@@ -10,15 +10,31 @@ import { iconUrl } from './v1/icons.ts';
 const overviewCaches = new WeakMap();
 /** The homepage's narrow columns show at most three tags per title (lists show POST_TAG_LIMIT). */
 const HOME_POST_TAG_LIMIT = 3;
-export function loadOverview(pool, { home = false, onFailure } = {}) {
+export function loadOverview(pool, { home = false, view = home ? 'home' : 'full', onFailure } = {}) {
   let cache = overviewCaches.get(pool);
   if (!cache) {
     cache = new TopicResponseCache(60000, 1);
     overviewCaches.set(pool, cache);
   }
-  return cache.get(home ? 'overview:home' : 'overview', () =>
-    home ? loadHomeProjection(pool, { onFailure }) : loadProjection(pool, { onFailure }),
-  );
+  return cache.get(`overview:${view}`, async () => {
+    switch (view) {
+      case 'home':
+        return loadHomeProjection(pool, { onFailure });
+      case 'articles':
+        return projectOverviewArticles(pool, await readOverviewPosts(pool), onFailure);
+      case 'tags': {
+        const [[tags], [[{ updatedAt }]]] = await Promise.all([
+          readOverviewTags(pool),
+          overviewRead(pool, 'full.totals', () =>
+            pool.query("SELECT MAX(last_crawl_success_at) AS updatedAt FROM blogs WHERE status='verified'"),
+          ),
+        ]);
+        return { tags, updatedAt };
+      }
+      default:
+        return loadProjection(pool, { onFailure });
+    }
+  });
 }
 export function invalidateOverviewCache(pool) {
   overviewCaches.get(pool)?.clear();
@@ -139,26 +155,71 @@ async function loadHomeProjection(pool, { onFailure } = {}) {
   };
 }
 
-/** Read-only projection for the shared Next UI. Counts describe indexed data,
- * not traffic, quality, or growth. No sibling database is queried. */
-async function loadProjection(pool, { onFailure } = {}) {
-  const [postRows, tagRows, authorRows, blogRows, totalRows, recentRows] = await Promise.all([
-    overviewRead(pool, 'full.posts', () =>
-      pool.query(`SELECT p.id,p.guid,p.title,p.url,p.summary,p.author,p.published_at AS publishedAt,p.image_url AS imageUrl,
+function readOverviewPosts(pool) {
+  return overviewRead(pool, 'full.posts', () =>
+    pool.query(`SELECT p.id,p.guid,p.title,p.url,p.summary,p.author,p.published_at AS publishedAt,p.image_url AS imageUrl,
       b.slug AS blogSlug,b.name AS blogName FROM posts p JOIN blogs b ON b.id=p.blog_id
       WHERE b.status='verified' AND (p.published_at IS NULL OR p.published_at<=UTC_TIMESTAMP()) ORDER BY p.published_at DESC,p.id DESC LIMIT 200`),
-    ),
-    overviewRead(pool, 'full.tags', () =>
-      // Count per tag id first, then join the tag's text: grouping ~800k rows on slug/label strings took 3-4 s
-      // (2026-11-09), this ~0.9 s with the same 100 rows. COUNT(*) is COUNT(DISTINCT p.id): post_tags' key is (post_id,tag_id).
-      pool.query(`SELECT t.slug,t.label,agg.postCount,agg.blogCount FROM (
+  );
+}
+
+function readOverviewTags(pool) {
+  return overviewRead(pool, 'full.tags', () =>
+    // Count per tag id first, then join the tag's text: grouping ~800k rows on slug/label strings took 3-4 s
+    // (2026-11-09), this ~0.9 s with the same 100 rows. COUNT(*) is COUNT(DISTINCT p.id): post_tags' key is (post_id,tag_id).
+    pool.query(`SELECT t.slug,t.label,agg.postCount,agg.blogCount FROM (
       SELECT pt.tag_id,COUNT(*) AS postCount,COUNT(DISTINCT p.blog_id) AS blogCount
       FROM post_tags pt JOIN posts p ON p.id=pt.post_id JOIN blogs b ON b.id=p.blog_id
       WHERE b.status='verified' AND pt.status='active' AND (p.published_at IS NULL OR p.published_at<=UTC_TIMESTAMP())
       GROUP BY pt.tag_id) agg
       JOIN tags t ON t.id=agg.tag_id WHERE t.visibility='public' AND t.status='active'
       ORDER BY agg.blogCount DESC,agg.postCount DESC,t.slug LIMIT 100`),
+  );
+}
+
+async function projectOverviewArticles(pool, [posts], onFailure) {
+  const postTags = await overviewRead(pool, 'full.postTags', () =>
+    loadPostTags(
+      pool,
+      posts.map((p) => p.id),
     ),
+  ).catch((error) => {
+    onFailure?.(overviewFailureDetails(error, pool));
+    return new Map();
+  });
+  const genres = await readBlogGenres(
+    pool,
+    posts.map((post) => post.blogSlug),
+    () => {
+      onFailure?.({ operation: 'full.genres', message: 'blog genres unavailable' });
+    },
+  );
+  return {
+    genreStatus: genres.status,
+    posts: posts.map((post) =>
+      publicPost({
+        ...post,
+        ...(genres.status === 'ready'
+          ? {
+              blogGenres:
+                genres.blogs
+                  .get(post.blogSlug)
+                  ?.items.filter((item) => item.visible)
+                  .map((item) => item.genre) ?? [],
+            }
+          : {}),
+        ...postTags.get(Number(post.id)),
+      }),
+    ),
+  };
+}
+
+/** Read-only projection for the shared Next UI. Counts describe indexed data,
+ * not traffic, quality, or growth. No sibling database is queried. */
+async function loadProjection(pool, { onFailure } = {}) {
+  const [postRows, tagRows, authorRows, blogRows, totalRows, recentRows] = await Promise.all([
+    readOverviewPosts(pool),
+    readOverviewTags(pool),
     overviewRead(pool, 'full.authors', () => pool.query(FULL_AUTHORS_SQL)),
     overviewRead(pool, 'full.blogs', () =>
       pool.query(`SELECT ${blogFields} FROM blogs b ${latestJoin} WHERE b.status='verified' ORDER BY postCount DESC,b.name LIMIT 200`),
@@ -174,42 +235,12 @@ async function loadProjection(pool, { onFailure } = {}) {
     ),
   ]);
   const icons = await overviewRead(pool, 'full.icons', () => iconManifest());
-  const postTags = await overviewRead(pool, 'full.postTags', () =>
-    loadPostTags(
-      pool,
-      postRows[0].map((p) => p.id),
-    ),
-  ).catch((error) => {
-    onFailure?.(overviewFailureDetails(error, pool));
-    return new Map();
-  });
-  const genres = await readBlogGenres(
-    pool,
-    postRows[0].map((post) => post.blogSlug),
-    () => {
-      onFailure?.({ operation: 'full.genres', message: 'blog genres unavailable' });
-    },
-  );
+  const articles = await projectOverviewArticles(pool, postRows, onFailure);
   const row = totalRows[0][0];
   return {
     generatedAt: new Date().toISOString(),
     cacheSeconds: 0,
-    genreStatus: genres.status,
-    posts: postRows[0].map((post) =>
-      publicPost({
-        ...post,
-        ...(genres.status === 'ready'
-          ? {
-              blogGenres:
-                genres.blogs
-                  .get(post.blogSlug)
-                  ?.items.filter((item) => item.visible)
-                  .map((item) => item.genre) ?? [],
-            }
-          : {}),
-        ...postTags.get(Number(post.id)),
-      }),
-    ),
+    ...articles,
     tags: tagRows[0],
     authors: authorRows[0],
     blogs: blogRows[0].map((blog) => blogDto(blog, icons)),

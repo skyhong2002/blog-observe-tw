@@ -115,6 +115,19 @@ test('loader: a timeout is an error, never an endless pending', async () => {
   assert.deepEqual(settled, [{ status: 'error' }]);
 });
 
+test('loader: the relation map has a longer deadline for a cold gateway', async () => {
+  const durations: number[] = [];
+  const loader = createPublicLoader({
+    fetch: async () => json(503, {}),
+    setTimer: (_run, ms) => durations.push(ms),
+    clearTimer: () => {},
+  });
+  const signal = new AbortController().signal;
+  await loader.load(PATHS.relations, asIs, signal);
+  await loader.load(PATHS.topics, asIs, signal);
+  assert.deepEqual(durations, [20_000, CLIENT_TIMEOUT_MS]);
+});
+
 test('loader: 404 is missing, other statuses and wrong shapes are errors', async () => {
   for (const [response, expected] of [
     [json(404, { error: 'tag not found' }), 'missing'],

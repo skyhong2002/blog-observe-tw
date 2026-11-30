@@ -9,7 +9,7 @@ import { iconManifest } from '../v1/favicon-routes.ts';
 import { iconUrl } from '../v1/icons.ts';
 import { loadMentionFeed, loadProfileMentionFeed, loadProfileMentions, parseMentionCursor } from './home-feed.ts';
 import { profileMentionRss } from './mention-rss.ts';
-import { PUBLIC_RELATION } from './public-relation.ts';
+import { PUBLIC_RELATION, RELATION_LINK_NOT_HIDDEN } from './public-relation.ts';
 import { loadSharedTags } from './shared-tags.ts';
 import { loadProfileTextSimilarity } from './text-similarity-profile.ts';
 import { registerTextSimilarityRoute } from './text-similarity-routes.ts';
@@ -190,7 +190,9 @@ export async function loadRelationCoverage(
   );
   const [locationRows] = await pool.query<RowDataPacket[]>(
     `SELECT l.location,COUNT(*) count,COALESCE(SUM(l.target_blog_id IS NULL),0) unresolved
-    FROM relation_links l JOIN posts p ON p.id=l.source_post_id AND p.blog_id=l.source_blog_id JOIN blogs b ON b.id=p.blog_id WHERE ${PUBLIC_RELATION} AND b.status='verified' AND (p.published_at IS NULL OR p.published_at<=UTC_TIMESTAMP()) ${blogId === undefined ? '' : 'AND l.source_blog_id=?'} GROUP BY l.location`,
+    FROM relation_links l JOIN posts p ON p.id=l.source_post_id AND p.blog_id=l.source_blog_id JOIN blogs b ON b.id=p.blog_id
+    JOIN relation_observations o ON o.post_id=l.source_post_id AND o.last_success_at IS NOT NULL AND o.status<>'reparse-pending'
+    WHERE ${RELATION_LINK_NOT_HIDDEN} AND b.status='verified' AND (p.published_at IS NULL OR p.published_at<=UTC_TIMESTAMP()) ${blogId === undefined ? '' : 'AND l.source_blog_id=?'} GROUP BY l.location`,
     blogId === undefined ? [] : [blogId],
   );
   const [[homeLinks]] = await pool.query<RowDataPacket[]>(
@@ -230,10 +232,11 @@ export async function loadRelationPairs(pool: Pool, days: number, now: Date, pos
   const cutoff = new Date(now.getTime() - days * 86400000);
   const [rows] = await pool.query<RowDataPacket[]>(
     `SELECT DISTINCT l.source_blog_id sourceBlogId,l.target_blog_id targetBlogId,l.source_post_id postId,p.published_at publishedAt
-    FROM relation_links l JOIN posts p ON p.id=l.source_post_id JOIN blogs a ON a.id=l.source_blog_id JOIN blogs b ON b.id=l.target_blog_id
-    JOIN relation_observations o ON o.post_id=l.source_post_id
-    WHERE ${PUBLIC_RELATION} AND l.location='body' AND l.target_blog_id IS NOT NULL AND l.source_blog_id<>l.target_blog_id
-    AND a.status='verified' AND b.status='verified' AND o.last_success_at IS NOT NULL AND p.published_at>=? AND p.published_at<=?
+    FROM relation_links l JOIN posts p ON p.id=l.source_post_id AND p.blog_id=l.source_blog_id
+    JOIN blogs a ON a.id=l.source_blog_id JOIN blogs b ON b.id=l.target_blog_id
+    JOIN relation_observations o ON o.post_id=l.source_post_id AND o.last_success_at IS NOT NULL AND o.status<>'reparse-pending'
+    WHERE ${RELATION_LINK_NOT_HIDDEN} AND l.location='body' AND l.target_blog_id IS NOT NULL AND l.source_blog_id<>l.target_blog_id
+    AND a.status='verified' AND b.status='verified' AND p.published_at>=? AND p.published_at<=?
     ${postIds ? 'AND l.source_post_id IN (?)' : ''}`,
     postIds ? [cutoff, now, postIds] : [cutoff, now],
   );
@@ -363,16 +366,19 @@ export async function registerRelationRoutes(
   app.addHook('onClose', async () => {
     snapshots.delete(snapshot);
   });
-  // The relation map: its pairs and the site-wide coverage counts are read once per period every few minutes and
-  // shared by every visitor (shared-snapshot.ts). Each request re-reads those pairs' articles and draws the map from
+  // The relation map shares each window's pairs and one set of site-wide coverage counts across all windows.
+  // Each request re-reads those pairs' articles and draws the map from
   // the ones still public, so a withdrawn blog, article or link is gone from the next response; only additions wait
   // for the next read.
   const read = async (days: number) => {
     const basis = (await snapshot.get(`relations:${days}`, () => readRelationBasis(pool, days))) as RelationBasis;
     return cachedProjection(pool, `live:${days}`, 0, async () => {
+      const coverage = (await snapshot.get('relations:coverage', () => loadRelationCoverage(pool))) as Awaited<
+        ReturnType<typeof loadRelationCoverage>
+      >;
       const now = new Date();
       const pairs = await loadRelationPairs(pool, days, now, [...new Set(basis.pairs.map((p) => p.postId))]);
-      return projectRelationMap(pool, days, basis.generatedAt, pairs, basis.coverage);
+      return projectRelationMap(pool, days, basis.generatedAt, pairs, coverage);
     });
   };
   app.get('/api/relations', async (request, reply) => {
@@ -564,7 +570,7 @@ export function readBlogRelations(pool: Pool, blog: { id: number }, days: number
   });
 }
 
-type RelationBasis = { generatedAt: Date; pairs: RelationPair[]; coverage: Awaited<ReturnType<typeof loadRelationCoverage>> };
+type RelationBasis = { generatedAt: Date; pairs: RelationPair[] };
 /** The shared part of the map, read under the same admin-revision fence as readRelationSnapshot. */
 function readRelationBasis(pool: Pool, days: number): Promise<RelationBasis> {
   return cachedProjection(pool, `basis:${days}`, 300000, async () => {
@@ -572,9 +578,8 @@ function readRelationBasis(pool: Pool, days: number): Promise<RelationBasis> {
       const [[before]] = await pool.query<RowDataPacket[]>('SELECT revision FROM relation_projection_state WHERE id=1');
       const generatedAt = new Date();
       const pairs = await loadRelationPairs(pool, days, generatedAt);
-      const coverage = await loadRelationCoverage(pool);
       const [[after]] = await pool.query<RowDataPacket[]>('SELECT revision FROM relation_projection_state WHERE id=1');
-      if (Number(before?.revision ?? 0) === Number(after?.revision ?? 0)) return { generatedAt, pairs, coverage };
+      if (Number(before?.revision ?? 0) === Number(after?.revision ?? 0)) return { generatedAt, pairs };
     }
     throw Error('relation_projection_changed');
   });

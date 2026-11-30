@@ -110,6 +110,36 @@ describe('read-only frontend projection', () => {
       await app.close();
     }
   });
+  it('serves article and tag views independently of the unused overview queries', async () => {
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('LIMIT 200') && sql.includes('p.summary')) return [[]];
+      if (sql.includes('GROUP BY pt.tag_id')) return [[{ slug: 'rss', label: 'RSS', postCount: 3, blogCount: 2 }]];
+      if (sql.startsWith('SELECT MAX(last_crawl_success_at)')) return [[{ updatedAt: null }]];
+      throw new Error('unexpected overview query');
+    });
+    const app = await buildApp(
+      { login: null, uiOrigin: 'http://127.0.0.1:1', port: 18165 },
+      {
+        // @ts-expect-error JS gateway accepts injected pool.
+        store: { pool: { query } },
+      },
+    );
+    try {
+      const articles = await app.inject('/api/overview?view=articles');
+      expect(articles.statusCode).toBe(200);
+      expect(articles.json()).toMatchObject({ posts: [] });
+      expect(articles.headers['cache-control']).toContain('no-store');
+      expect(query).toHaveBeenCalledTimes(1);
+      const tags = await app.inject('/api/overview?view=tags');
+      expect(tags.statusCode).toBe(200);
+      expect(tags.json()).toEqual({ tags: [{ slug: 'rss', label: 'RSS', postCount: 3, blogCount: 2 }], updatedAt: null });
+      expect(tags.headers['cache-control']).toContain('no-store');
+      expect(query).toHaveBeenCalledTimes(3);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('mentions timeout degrades to an explicit unavailable section while other home data stays available', async () => {
     const failure = Object.assign(Error('private database text'), {
       code: 'ER_STATEMENT_TIMEOUT', sql: 'private SQL text', sqlMessage: 'private query context',

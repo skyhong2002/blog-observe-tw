@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import ArticlesView, { ArticlesFromUrl } from '@/components/public/Articles';
 import { articleFiltersOf } from '@/lib/article-filters';
-import { overview } from '@/lib/public-api';
+import { articleOverview } from '@/lib/public-api';
 import { NO_SEARCH } from '@/lib/search';
 import { staticPageMetadata } from '@/lib/seo';
 
@@ -16,7 +16,7 @@ export default async function ArticlesPage({ searchParams }: { searchParams: Pro
     for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) query.append(key, item);
   }
   const filters = articleFiltersOf(query);
-  const { posts, genreStatus } = await overview();
+  const { posts, genreStatus } = await articleOverview();
   return (
     <Suspense fallback={<ArticlesView asked={NO_SEARCH} latest={posts} search={null} filters={filters} genreStatus={genreStatus} />}>
       <ArticlesFromUrl latest={posts} genreStatus={genreStatus} />

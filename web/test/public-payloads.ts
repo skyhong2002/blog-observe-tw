@@ -49,6 +49,8 @@ export const notObservedBlog = {
 /** Valid answers with no rows. One per public kind. */
 export const EMPTY: Record<PublicKind, unknown> = {
   collectionCount: { blogs: 0 },
+  articleOverview: { posts: [] },
+  tagOverview: { tags: [], updatedAt: null },
   overview: { posts: [], tags: [], authors: [], blogs: [], recentBlogs: [], totals: { blogs: 0, posts: 0 }, updatedAt: null },
   catalog: {
     blogs: [],
@@ -217,6 +219,8 @@ export const EMPTY: Record<PublicKind, unknown> = {
 export const PATHS: Record<PublicKind, string> = {
   collectionCount: '/api/collection-count',
   overview: '/api/overview',
+  articleOverview: '/api/overview?view=articles',
+  tagOverview: '/api/overview?view=tags',
   catalog: '/api/catalog?sort=latest',
   authors: '/api/catalog/authors?author=7',
   search: '/api/search?q=x&page=1&limit=20',
