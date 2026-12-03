@@ -954,7 +954,7 @@ export function rankedSitemapUrls(urls: string[]): string[] {
 export async function discoverFeedUrls(blogUrl: string, options: FeedCrawlerOptions = {}): Promise<FeedLink[]> {
   const response = await politeFetch(blogUrl, {}, options);
   if (!response.ok) throw new Error(`homepage ${response.status}`);
-  return discoverLinks(await response.text(), blogUrl);
+  return discoverLinks(await response.text(), response.url || blogUrl);
 }
 
 export type SqlPool = Pick<Pool, 'execute'>;

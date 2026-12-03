@@ -512,3 +512,21 @@ it('excludes XML/JSON oEmbed discovery while preserving legitimate application/x
   expect(links.some((link) => /embed|rest_route/.test(new URL(link.url).pathname + new URL(link.url).search))).toBe(false);
   expect(isNonSyndicationSource(`${base}wp-json/oembed/1.0/embed?format=xml`)).toBe(true);
 });
+
+it('resolves feed discovery against the final homepage after a redirect', async () => {
+  const previous = 'https://old-feed-home.test/';
+  const current = 'https://new-feed-home.test/publication/';
+  const fetcher: FeedFetcher = async (input) => {
+    const url = String(input);
+    if (url.endsWith('/robots.txt')) return new Response('');
+    if (url === previous) return new Response(null, { status: 301, headers: { location: current } });
+    expect(url).toBe(current);
+    return new Response('<link rel="alternate" type="application/rss+xml" href="entries.xml">');
+  };
+
+  const links = await discoverFeedUrls(previous, { fetcher, resolveHost: async () => ['93.184.216.34'], delayMs: 250 });
+
+  expect(links[0]).toEqual({ url: `${current}entries.xml`, type: 'rss' });
+  expect(links).toContainEqual({ url: new URL('/sitemap.xml', current).href, type: 'sitemap' });
+  expect(links.some(({ url }) => url.startsWith(previous))).toBe(false);
+});
