@@ -7,6 +7,8 @@ Type=simple
 WorkingDirectory=%h/.t3/projects/blog-observe-tw
 EnvironmentFile=-%h/.config/blog-observe.env
 Environment=NODE_ENV=production
+# Node derives its heap limit from MemoryHigh (512M gives 259 MB); use 512 MB of the 768M MemoryMax.
+Environment=NODE_OPTIONS=--max-old-space-size=512
 Environment=BLOG_QUEUE_NAME=blog-observe-crawl
 Environment=BLOG_QUEUE_PREFIX=blog-observe
 ExecStart=%h/.local/bin/node app/src/worker.ts

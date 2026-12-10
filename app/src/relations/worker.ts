@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { fetch as undiciFetch } from 'undici';
+import { TOO_LARGE, TOO_LARGE_RETRY_DAYS } from '../content/page-size.ts';
 import { ingestContentEvidence, storedRelationContent } from '../content/store.ts';
 import { type FeedFetcher, politeFetch } from '../crawl/feed.ts';
 import { reserveBudget } from '../jobs/budget.ts';
@@ -115,6 +116,7 @@ export function relationFailureCode(error: unknown): string {
   if (/robots disallow/.test(message)) return 'robots-denied-or-unavailable';
   if (/unsafe crawl/.test(message)) return 'unsafe-target';
   if (/response exceeds/.test(message)) return 'response-too-large';
+  if (message === 'article_page_too_large') return 'page-too-large';
   if (/^http_\d+$/.test(message)) return message.replace('_', '-');
   return 'fetch-or-parse-failed';
 }
@@ -255,7 +257,7 @@ export async function runRelationBatch(
             await assertLease();
             const reason = fetcher.lastFailure || relationFailureCode(error);
             if (/budget|batch-stopped/.test(reason)) await deferObservation(pool, post, now(), reason);
-            else await retainFailedObservation(pool, post, reason, now(), 7);
+            else await retainFailedObservation(pool, post, reason, now(), TOO_LARGE.test(reason) ? TOO_LARGE_RETRY_DAYS : 7);
             result.skipped++;
           }
         }
