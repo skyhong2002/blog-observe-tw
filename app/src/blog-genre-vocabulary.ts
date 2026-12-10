@@ -26,7 +26,7 @@ export const BLOG_GENRES = {
 export type BlogGenre = keyof typeof BLOG_GENRES;
 export const isBlogGenre = (value: string): value is BlogGenre => Object.hasOwn(BLOG_GENRES, value);
 
-/** Longest tag, in characters: traffic.observe.tw's TAG_LIMIT (src/crowd.ts), where the tags live since 2026-10-24. */
+/** Longest tag, in characters: site.observe.tw's TAG_LIMIT (src/crowd.ts), where the tags live since 2026-10-24. */
 export const GENRE_TEXT_LIMIT = 32;
 const LABEL_KEYS = new Map(Object.entries(BLOG_GENRES).map(([key, label]) => [label.toLowerCase(), key as BlogGenre]));
 /**

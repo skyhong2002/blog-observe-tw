@@ -8,7 +8,7 @@ import { registerLogin } from './auth/google-login.ts';
 import { dbLoginStore } from './auth/store.ts';
 import { registerBlogGenreRoutes } from './blog-genres/routes.ts';
 import { readBlogGenres } from './blog-genres/store.ts';
-import { tagDomain, trafficTagsUrl } from './blog-genres/traffic.ts';
+import { siteTagsUrl, tagDomain } from './blog-genres/traffic.ts';
 import { registerBlogSuggestionRoutes } from './blog-suggestions.ts';
 import { installPrivateCachePolicy } from './cache-policy.ts';
 import { loadCatalog, loadCatalogFeeds } from './catalog.js';
@@ -34,6 +34,7 @@ import { registerPageApi } from './seo/page-api.ts';
 import { registerPageLinks } from './seo/page-links.ts';
 import { createPublicPageRedirect } from './seo/redirects.ts';
 import { registerSeoRoutes } from './seo/routes.ts';
+import { SNAPSHOT_REFRESH_MS } from './shared-snapshot.ts';
 import { registerSiteClaimRoutes } from './site-claims.ts';
 import { registerTechRoutes } from './tech/routes.ts';
 import { registerTopicRoutes } from './topics/routes.ts';
@@ -42,7 +43,6 @@ import { registerApiStatus } from './v1/api-status.ts';
 import { iconManifest, registerFavicons } from './v1/favicon-routes.ts';
 import { iconUrl } from './v1/icons.ts';
 import { buildOpenApi } from './v1/openapi.ts';
-import { SNAPSHOT_REFRESH_MS } from './shared-snapshot.ts';
 import { registerPublicApi } from './v1/routes.ts';
 import { registerSimilarwebTraffic } from './v1/similarweb-routes.ts';
 
@@ -198,10 +198,7 @@ export async function buildApp(config, { logger = false, store = null, warmPubli
         view,
         candidates,
         onFailure: (details) =>
-          request.log.error(
-            { operation: 'overview', view: view ?? 'full', ...details },
-            'public overview read degraded',
-          ),
+          request.log.error({ operation: 'overview', view: view ?? 'full', ...details }, 'public overview read degraded'),
       });
     } catch (error) {
       // Log only a bounded database error code, never SQL, text, credentials or headers.
@@ -285,8 +282,8 @@ export async function buildApp(config, { logger = false, store = null, warmPubli
         genreState: await readBlogGenres(pool, [blogs[0].slug], () =>
           request.log.warn({ operation: 'blog.genres' }, 'blog genres unavailable'),
         ).then((result) => result.blogs.get(blogs[0].slug) ?? { status: 'unavailable', items: [] }),
-        // 編輯標籤 on the blog page: tags are voted on and added on traffic.observe.tw (gen106).
-        tagsUrl: tagDomain(blogs[0].canonicalHost) ? trafficTagsUrl(tagDomain(blogs[0].canonicalHost)) : null,
+        // 編輯標籤 on the blog page: tags are voted on and added on site.observe.tw (gen106).
+        tagsUrl: tagDomain(blogs[0].canonicalHost) ? siteTagsUrl(tagDomain(blogs[0].canonicalHost)) : null,
         iconUrl: iconUrl(blogs[0].slug, await iconManifest()),
         authors,
         tags,

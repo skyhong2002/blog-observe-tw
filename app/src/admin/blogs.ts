@@ -31,7 +31,7 @@ export type AdminBlog = {
   scraper: boolean;
   posts: number | null;
   posts7d: number | null;
-  /** traffic.observe.tw's tags for the blog's domain, with the ones an admin set or hid marked. */
+  /** site.observe.tw's tags for the blog's domain, with the ones an admin set or hid marked. */
   genres: Array<Pick<GenreItem, 'genre' | 'label' | 'source' | 'visible'>>;
   manualTags: string[];
   robots: RobotsStatus | null;

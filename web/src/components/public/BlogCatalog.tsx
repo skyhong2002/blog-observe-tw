@@ -280,7 +280,7 @@ export default function BlogCatalogView({
             ]}
           />
         );
-        // traffic.observe.tw's tags, several per blog (標籤 on each blog page), not the imported category.
+        // site.observe.tw's tags, several per blog (標籤 on each blog page), not the imported category.
         const genreChips = (
           <FilterChips
             label="標籤"

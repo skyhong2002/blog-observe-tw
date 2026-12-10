@@ -5,7 +5,7 @@ import type { RobotsStatus } from './robots';
 // stable slug/id they never replace (links: page-links.ts; absent = legacy URL).
 export type Blog = {
   genreState?: GenreState;
-  /** 編輯標籤: the blog's page on traffic.observe.tw (gen106); null when its host has no public domain. */
+  /** 編輯標籤: the blog's page on site.observe.tw (gen106); null when its host has no public domain. */
   tagsUrl?: string | null;
   id?: number;
   slug: string;
@@ -73,7 +73,7 @@ export type Post = {
   blogCanonicalPath?: string;
   blogName?: string;
   imageUrl?: string | null;
-  /** The blog's shown tag keys (traffic.observe.tw); absent when tags are unavailable, empty when it has none. */
+  /** The blog's shown tag keys (site.observe.tw); absent when tags are unavailable, empty when it has none. */
   blogGenres?: string[];
   /** The author's feed categories, at most a few (app/src/post-tags.ts); absent when none or not sent. */
   tags?: Tag[];

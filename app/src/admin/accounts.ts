@@ -103,6 +103,6 @@ export async function adminAccounts(pool: Pool, adminEmails: Set<string>) {
         for (const row of rows) add(row.who, auditMetric(String(row.action)), row.n, row.last);
       }),
   ]);
-  // Tag votes are cast on traffic.observe.tw itself since gen106 (blog_genre_votes is frozen), so none are counted here.
+  // Tag votes are cast on site.observe.tw itself since gen106 (blog_genre_votes is frozen), so none are counted here.
   return { metrics: ACCOUNT_METRICS, accounts: [...out.values()] };
 }

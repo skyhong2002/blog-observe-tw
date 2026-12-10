@@ -268,7 +268,7 @@ const worker = new Worker(
       const [domains] = (await store.pool.query(
         'SELECT canonical_host AS domain FROM blogs WHERE status="verified" AND canonical_host IS NOT NULL',
       )) as [Array<{ domain: string }>, unknown];
-      // Every verified blog is tracked by traffic.observe.tw; the lookups below only add similar sites.
+      // Every verified blog is tracked by site.observe.tw; the lookups below only add similar sites.
       const watch = similarWeb.enabled ? await registerBlogWatchList(domains.map((row) => row.domain)) : { status: 'disabled' };
       const similar = await discoverSimilar(
         store.pool,

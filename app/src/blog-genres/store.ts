@@ -2,7 +2,7 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { type GenreItem, type GenreState, genreItems } from './resolve.ts';
 import { type TrafficTagItem, tagClient, tagDomain } from './traffic.ts';
 
-// Tags come from traffic.observe.tw (traffic.ts); blog only maps its blogs to their domains. The directory, the
+// Tags come from site.observe.tw (traffic.ts); blog only maps its blogs to their domains. The directory, the
 // overview, the admin table and every blog page read one snapshot of every verified blog's tags, refreshed at most
 // once a minute. Once there is a snapshot no reader waits for traffic: an older one is answered at once while a
 // fresh read runs behind it, and stays when that read fails (gen106: the blog page's tag line was the reader's wait

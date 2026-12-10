@@ -1,6 +1,6 @@
 import { type TagClient, TagServiceError, type TrafficTagItem } from '../src/blog-genres/traffic.ts';
 
-/** traffic.observe.tw is never reached from a test: every read and write fails as if it were down. */
+/** site.observe.tw is never reached from a test: every read and write fails as if it were down. */
 export const offlineTagClient: TagClient = {
   read: async () => {
     throw new TagServiceError('tag-service-test');

@@ -5,7 +5,7 @@ import { AI_SITES_LIMIT, type AiSite, tagClient, tagDomain } from '../app/src/bl
 import { createDb } from '../app/src/db/client.ts';
 import { validateGenreSeed } from './lib/genre-seed.ts';
 
-// The AI seed (data/blog-genre-seed.json) as blog's AI suggestions on traffic.observe.tw (2026-10-24): one
+// The AI seed (data/blog-genre-seed.json) as blog's AI suggestions on site.observe.tw (2026-10-24): one
 // PUT /internal/v1/tags/ai per 500 blogs replaces only what blog suggested for those domains, so reader tags,
 // votes, admin overrides and traffic's editors' list survive a rerun. Tags go by name (food → 美食), each with its
 // own reason (traffic 2cb1a66); traffic drops political-leaning tags itself. The database is only read, for each

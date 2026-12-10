@@ -4,7 +4,7 @@ import type { TrafficTagItem } from './traffic.ts';
 export type GenreItem = {
   /** The URL key: a starting-vocabulary key (food) or the tag's own folded text (blog-genre-vocabulary.ts genreKey). */
   genre: string;
-  /** The tag as traffic.observe.tw spells it (美食, 3C, 個人). */
+  /** The tag as site.observe.tw spells it (美食, 3C, 個人). */
   label: string;
   /** editor: traffic's editors' list (or its spreadsheet), always shown whatever the votes. */
   source: 'editor' | 'ai' | 'admin' | 'community';

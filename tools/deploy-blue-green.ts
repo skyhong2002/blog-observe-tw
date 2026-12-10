@@ -95,7 +95,7 @@ async function ready(slot: Slot, verifyPublicSite = true) {
   }
   const map = (await relations.json()) as { days?: number; nodes?: unknown; edges?: unknown } | null;
   if (map?.days !== 90 || !Array.isArray(map.nodes) || !Array.isArray(map.edges)) throw Error('slot_relations_payload_failed');
-  // A blog page always links 編輯標籤 (traffic.observe.tw), whatever traffic answers; its tags are checked apart.
+  // A blog page always links 編輯標籤 (site.observe.tw), whatever traffic answers; its tags are checked apart.
   const blogPage = await probe(TAG_PROBE.page, SLOTS[slot].gateway, 'text/html');
   const blogHtml = await blogPage.text();
   if (blogPage.status !== 200) throw new ReadinessFailure(`slot_probe_failed:${TAG_PROBE.page}`, [502, 503, 504].includes(blogPage.status));
@@ -116,10 +116,10 @@ async function ready(slot: Slot, verifyPublicSite = true) {
   )
     throw Error('slot_oauth_failed');
 }
-/** A verified blog with tags on traffic.observe.tw, for the readiness checks. */
+/** A verified blog with tags on site.observe.tw, for the readiness checks. */
 const TAG_PROBE = { page: '/blogs/kocpc/', api: '/api/blogs/kocpc' };
 /**
- * A cold slot's first tag read from traffic.observe.tw can still be running (tag.observe.tw rolled a deploy back on
+ * A cold slot's first tag read from site.observe.tw can still be running (tag.observe.tw rolled a deploy back on
  * exactly that, 2026-10-24): wait up to 30 s for the probe blog's tags, then go on with a warning rather than fail,
  * since a tag-less page is degraded, not broken.
  */

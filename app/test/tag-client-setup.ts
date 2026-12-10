@@ -1,6 +1,6 @@
 import { beforeEach } from 'vitest';
 
-// Specs that need tags install their own fakeTagClient; everything else sees traffic.observe.tw as unavailable.
+// Specs that need tags install their own fakeTagClient; everything else sees site.observe.tw as unavailable.
 // Imported lazily, after each spec's vi.mock calls (similarweb.spec.ts mocks node:os under the token reader).
 beforeEach(async () => {
   const [{ forgetTagSnapshot }, { setTagClient }, { offlineTagClient }] = await Promise.all([

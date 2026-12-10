@@ -32,7 +32,7 @@ type Blog = {
   scraper: boolean;
   posts: number | null;
   posts7d: number | null;
-  /** traffic.observe.tw's tags (app/src/admin/blogs.ts). */
+  /** site.observe.tw's tags (app/src/admin/blogs.ts). */
   genres: Array<{ genre: string; label: string; source: 'editor' | 'ai' | 'admin' | 'community'; visible: boolean }>;
   manualTags: string[];
   robots: RobotsStatus | null;

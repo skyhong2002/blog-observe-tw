@@ -5,7 +5,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['app/test/**/*.spec.ts', 'app/src/**/*.spec.ts'],
-    // traffic.observe.tw's tag service is replaced in every spec (app/test/tag-client.ts).
+    // site.observe.tw's tag service is replaced in every spec (app/test/tag-client.ts).
     setupFiles: ['app/test/tag-client-setup.ts'],
     env: { BLOG_CRAWL_OBEY_ROBOTS: 'true' },
   },

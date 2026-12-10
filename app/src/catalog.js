@@ -83,7 +83,7 @@ export function catalogFilters(query = {}) {
 async function catalogCondition(pool, filters, { onGenreFailure } = {}) {
   const where = ["b.status='verified'"];
   const parameters = [];
-  // traffic.observe.tw's tags, several per blog: the directory's 標籤 chips and filter (replacing the imported category).
+  // site.observe.tw's tags, several per blog: the directory's 標籤 chips and filter (replacing the imported category).
   let genreStatus = 'ready';
   const shown = await loadShownGenres(pool).catch((error) => {
     genreStatus = 'unavailable';

@@ -6,9 +6,9 @@ import { normalizeSimilarDomain, readTagSimilarwebToken } from '../crawl/similar
 // tag.observe.tw. blog_genre_assignments / blog_genre_votes are kept unwritten, for a rollback.
 // Same loopback service and token as the Similarweb client (crawl/similarweb-client.ts); every refusal there is a 404.
 export const TRAFFIC_TAGS_BASE = 'http://127.0.0.1:18150/internal/v1/tags';
-export const TRAFFIC_ORIGIN = 'https://site.observe.tw';
+export const SITE_ORIGIN = 'https://site.observe.tw';
 /** Where a reader edits a blog's tags: its page on site.observe.tw, at the tag block. */
-export const trafficTagsUrl = (domain: string) => `${TRAFFIC_ORIGIN}/site/${encodeURIComponent(domain)}/#tags`;
+export const siteTagsUrl = (domain: string) => `${SITE_ORIGIN}/site/${encodeURIComponent(domain)}/#tags`;
 const READ_TIMEOUT_MS = 5_000;
 const BODY_LIMIT = 4 * 1024 * 1024;
 /** traffic's own bounds: domains per read, sites per AI replacement. */

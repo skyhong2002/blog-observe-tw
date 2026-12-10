@@ -368,7 +368,7 @@ describe('tag service token loading', () => {
 });
 
 describe('registerBlogWatchList', () => {
-  it("replaces blog's standing list at traffic.observe.tw with every normalised blog domain", async () => {
+  it("replaces blog's standing list at site.observe.tw with every normalised blog domain", async () => {
     const fetcher = vi.fn(async () => Response.json({ watched: 2, refused: [] }));
     const result = await registerBlogWatchList(['WWW.Example.com', 'example.com', 'other.blog', 'localhost'], {
       fetcher,

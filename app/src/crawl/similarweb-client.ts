@@ -4,12 +4,12 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { SimilarWebResult, TagRequestKind, TagRequestStatus, TagSimilarSitesClient, TagSimilarSitesPayload } from './similarweb.ts';
 
-// traffic.observe.tw (the machine's only Similarweb requester since 2026-10-21)
+// site.observe.tw (the machine's only Similarweb requester since 2026-10-21)
 // serves the same contract tag did (tag 898f463), with the same blog token.
 // No caller-controlled origin, endpoint, headers, redirect or provider fallback.
 export const TRAFFIC_SIMILARWEB_BASE = 'http://127.0.0.1:18150/internal/similarweb';
 export const TAG_SIMILARWEB_BODY_LIMIT = 1024 * 1024;
-/** traffic.observe.tw's standing list for this requester: refreshed on its interval, replaced as a whole on every PUT. */
+/** site.observe.tw's standing list for this requester: refreshed on its interval, replaced as a whole on every PUT. */
 export const TRAFFIC_WATCH_URL = 'http://127.0.0.1:18150/internal/v1/watch';
 const TIMEOUT_MS = 10_000;
 const TOKEN_LIMIT = 4096;
@@ -320,7 +320,7 @@ export function createTagSimilarSitesClient(options: ClientOptions = {}): TagSim
 }
 
 /**
- * Hands traffic.observe.tw every verified blog as blog's standing list
+ * Hands site.observe.tw every verified blog as blog's standing list
  * (Similarweb monthly, Cloudflare Radar daily), so the whole directory is
  * tracked, not just the ones looked up one by one. Same token and loopback
  * rules as the lookups; never throws, never reports the token.

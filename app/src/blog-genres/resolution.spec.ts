@@ -4,7 +4,7 @@ import { validateGenreSeed } from '../../../tools/lib/genre-seed.ts';
 import { fakeTagClient, tag } from '../../test/tag-client.ts';
 import { genreItems } from './resolve.ts';
 import { loadBlogGenres, loadShownGenres, readBlogGenres } from './store.ts';
-import { setTagClient, TagServiceError, tagDomain, trafficTagClient, trafficTagsUrl } from './traffic.ts';
+import { setTagClient, siteTagsUrl, TagServiceError, tagDomain, trafficTagClient } from './traffic.ts';
 
 const blogRows = (rows: Record<string, unknown>[]) => ({
   calls: [] as { sql: string; args: unknown }[],
@@ -35,7 +35,7 @@ describe('blog tags from site.observe.tw', () => {
     ]);
   });
   it('maps blogs to the domain traffic uses and links its tag block there', () => {
-    expect(trafficTagsUrl('wiwi.blog')).toBe('https://site.observe.tw/site/wiwi.blog/#tags');
+    expect(siteTagsUrl('wiwi.blog')).toBe('https://site.observe.tw/site/wiwi.blog/#tags');
     expect(tagDomain('www.KOCPC.com.tw')).toBe('kocpc.com.tw');
     expect(tagDomain('blog.example.com')).toBe('blog.example.com');
     expect(tagDomain('localhost')).toBeNull();
