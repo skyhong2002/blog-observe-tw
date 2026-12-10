@@ -12,13 +12,14 @@ import { activeScraper, type StoredScraper } from '../scrapers/store.ts';
 import { type AdoptionEnqueue, createSearchIndexAdoption } from '../search-index-adoption.ts';
 import { inPublication, wordpressEvidence } from './article-content.ts';
 import { CONTENT_VERSION, type ContentEvidence, type ContentRule } from './contracts.ts';
+import { TOO_LARGE, TOO_LARGE_RETRY_DAYS } from './page-size.ts';
 import { contentRequestPlan } from './registry.ts';
 import { ingestContentEvidence, initializeContentRules, loadContentRule, recordContentAttempt } from './store.ts';
 
 async function noteFailure(pool: Pool, post: RowDataPacket, rule: ContentRule, reason: string, now: Date) {
   const deferred = /budget|batch-stopped/.test(reason),
     status = deferred ? 'deferred' : 'failed';
-  const next = new Date(now.getTime() + (deferred ? 1 : 7) * 86400000);
+  const next = new Date(now.getTime() + (deferred ? 1 : TOO_LARGE.test(reason) ? TOO_LARGE_RETRY_DAYS : 7) * 86400000);
   if (deferred) next.setUTCHours(0, 0, 0, 0);
   const c = await pool.getConnection();
   try {

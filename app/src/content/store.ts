@@ -5,6 +5,7 @@ import { normalizeLink, type PublicationAlias, resolvePublication } from '../rel
 import { PARSER_VERSION, type ParsedArticle, type ParsedLink, parseArticleLinks } from '../relations/parser.ts';
 import { discoverWordpressApi, extractContent, inPublication } from './article-content.ts';
 import { CONTENT_VERSION, type ContentEvidence, type ContentRule, type ContentSql, type ExtractedContent } from './contracts.ts';
+import { ARTICLE_PAGE_TOO_LARGE, MAX_ARTICLE_HTML_BYTES } from './page-size.ts';
 import { inferredRule, validateRules } from './registry.ts';
 
 /** No network. May run at startup or before a bounded batch; every enrolled blog gets a durable rule. */
@@ -105,6 +106,8 @@ export async function ingestContentEvidence(
   evidence: ContentEvidence,
   now = new Date(),
 ): Promise<{ postId: number | null; status: string; changed: boolean; hash: string | null }> {
+  // Refuse before any parsing: the callers record it as page-too-large and do not retry it for a year.
+  if (evidence.kind === 'article-html' && Buffer.byteLength(evidence.html) > MAX_ARTICLE_HTML_BYTES) throw Error(ARTICLE_PAGE_TOO_LARGE);
   const [blogs] = await db.execute<RowDataPacket[]>('SELECT id,url,status FROM blogs WHERE id=? FOR UPDATE', [evidence.blogId]);
   const blog = blogs[0];
   if (blog?.status !== 'verified' || !blog.url || canonicalArticleUrl(blog.url) !== canonicalArticleUrl(evidence.blogUrl))

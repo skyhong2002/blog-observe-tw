@@ -333,6 +333,9 @@ const scraperWorker = scraperStore
     )
   : null;
 scraperWorker?.on('failed', (job, error) => log.error({ job: job?.name, error: error.message }, 'scraper repair job failed'));
+// Logged before the job runs, so a crash inside a job (an out-of-memory abort logs nothing else) names the job.
+worker.on('active', (job) => log.info({ job: job.name, id: job.id }, 'blog worker job started'));
+scraperWorker?.on('active', (job) => log.info({ job: job.name, id: job.id }, 'scraper repair job started'));
 worker.on('completed', (job) => log.info({ job: job.name }, 'blog worker job completed'));
 worker.on('failed', (job, error) => log.error({ job: job?.name, error: error.message }, 'blog worker job failed'));
 
