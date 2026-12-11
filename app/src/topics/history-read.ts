@@ -126,7 +126,7 @@ export async function readTopicHistory(pool: Pool, id: string, options: { cursor
   );
   const [rows] = await pool.query<RowDataPacket[]>(
     `WITH ${historyEvidenceSql()}
- SELECT p.id,p.title,p.url,p.published_at publishedAt,b.slug blogSlug,b.name blogName,h.fresh,h.observed_at
+ SELECT p.id,p.title,p.url,p.published_at publishedAt,p.image_url imageUrl,b.slug blogSlug,b.name blogName,h.fresh,h.observed_at
  FROM historical h JOIN posts p ON p.id=h.post_id JOIN blogs b ON b.id=h.blog_id
  ${cursor ? 'WHERE (h.observed_at<? OR (h.observed_at=? AND h.post_id<?))' : ''}
  ORDER BY h.observed_at DESC,h.post_id DESC LIMIT ${limit + 1}`,
@@ -137,6 +137,7 @@ export async function readTopicHistory(pool: Pool, id: string, options: { cursor
     title: String(r.title),
     url: String(r.url),
     publishedAt: iso(r.publishedAt),
+    imageUrl: r.imageUrl ? String(r.imageUrl) : null,
     blogSlug: String(r.blogSlug),
     blogName: String(r.blogName),
     evidenceState: Number(r.fresh) ? ('confirmed' as const) : ('pending' as const),
@@ -185,7 +186,7 @@ export async function durableTopicDetail(pool: Pool, key: string, days: number, 
   );
   const [articles] = await pool.query<RowDataPacket[]>(
     `WITH ${historyEvidenceSql()}
- SELECT p.id,p.title,p.url,p.published_at publishedAt,b.slug blogSlug,b.name blogName FROM historical h
+ SELECT p.id,p.title,p.url,p.published_at publishedAt,p.image_url imageUrl,b.slug blogSlug,b.name blogName FROM historical h
  JOIN posts p ON p.id=h.post_id JOIN blogs b ON b.id=h.blog_id
  WHERE h.fresh=1 AND h.published_at>=? AND h.published_at<=?${recentRule} ORDER BY p.published_at DESC,p.id DESC LIMIT 101`,
     [id, since, now],

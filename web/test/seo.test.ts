@@ -8,7 +8,9 @@ import {
   SITE_TITLE,
   serializeJsonLd,
   shortText,
+  TOPIC_NOINDEX_MAX_POSTS,
   topicPath,
+  topicRobots,
 } from '../src/lib/seo.ts';
 
 test('canonicals are absolute, on weblog.tw, with one trailing slash and no query', () => {
@@ -54,4 +56,14 @@ test('JSON-LD cannot close its script element', () => {
   assert.ok(!text.includes('<'));
   assert.equal(JSON.parse(text).itemListElement[1].name, '</script><b>');
   assert.equal(JSON.parse(text).itemListElement[0].item, 'https://weblog.tw/');
+});
+
+test('a topic page with at most five articles is noindex, follow; six or more keeps the default robots', () => {
+  assert.equal(TOPIC_NOINDEX_MAX_POSTS, 5);
+  for (const posts of [0, 1, 5]) assert.deepEqual(topicRobots(posts), { robots: { index: false, follow: true } }, String(posts));
+  for (const posts of [6, 120]) assert.deepEqual(topicRobots(posts), {}, String(posts));
+  // Spread after pageMetadata, the thin-topic rule replaces the default public robots.
+  const page = (posts: number) => ({ ...pageMetadata('/topics/x/', 't', 'd'), ...topicRobots(posts) }).robots;
+  assert.deepEqual(page(5), { index: false, follow: true });
+  assert.deepEqual(page(6), { index: true, follow: true, 'max-image-preview': 'large' });
 });

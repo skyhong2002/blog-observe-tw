@@ -48,7 +48,8 @@ export async function runIndexabilityIntegration(pool: Pool) {
       blogs.push(blog.insertId);
       await route('blog', String(blog.insertId), `quality-${i}-${snapshot.slice(0, 8)}.example`);
     }
-    for (let i = 0; i < 7; i++) {
+    // Posts 7-9 are three more valid articles for term 0 only, so it alone has more than five (TOPIC_NOINDEX_MAX_POSTS).
+    for (let i = 0; i < 10; i++) {
       const hash = digest(`${snapshot}:post:${i}`),
         blog = i === 3 || i === 5 ? blogs[1] : i === 6 ? blogs[2] : blogs[0];
       const [post] = await pool.execute<ResultSetHeader>(
@@ -76,7 +77,8 @@ export async function runIndexabilityIntegration(pool: Pool) {
         [snapshot, term.id, term.key, term.key, i === 3 ? 'tag-noise' : null, i === 4 ? 'low-frequency' : null, POLICY_VERSION],
       );
       await route('topic', term.id, term.key);
-      const matches = i === 1 ? [0, 3] : i === 2 ? [0, 1, 2] : i === 5 ? [0, 3, 4] : i === 6 ? [0, 3, 5] : [0, 1, 3];
+      const matches =
+        i === 0 ? [0, 1, 3, 7, 8, 9] : i === 1 ? [0, 3] : i === 2 ? [0, 1, 2] : i === 5 ? [0, 3, 4] : i === 6 ? [0, 3, 5] : [0, 1, 3];
       for (const index of [...matches, 6]) {
         if (i === 7)
           await pool.execute("INSERT INTO topic_matches_v3(snapshot_id,post_id,term_id,source) VALUES (?,?,?,'body')", [
@@ -108,13 +110,19 @@ export async function runIndexabilityIntegration(pool: Pool) {
     const statuses = await Promise.all(terms.map((term) => getPageIndexability(pool, 'topic', term.id)));
     assert.deepEqual(
       statuses.map((s) => s.indexabilityReason),
-      [null, null, null, 'excluded-term', null, null, null, null],
+      [null, 'few-articles', 'few-articles', 'excluded-term', 'few-articles', 'few-articles', 'few-articles', 'few-articles'],
+      'noise first; every other topic with five articles or fewer is noindex',
     );
-    assert.equal(statuses[0].posts, 3, 'title/body and private source do not inflate posts');
+    assert.equal(statuses[0].posts, 6, 'title/body and private source do not inflate posts');
+    assert.equal(statuses[2].posts, 3);
     assert.equal(statuses[0].blogs, 2);
     assert.ok(statuses.every((s) => s.currentVersion === snapshot && s.windowDays === 90));
     const list = await getIndexablePages(pool, 'topic');
-    assert.deepEqual(list.map((p) => p.entityId).sort(), [0, 1, 2, 5, 6].map((i) => terms[i].id).sort());
+    assert.deepEqual(
+      list.map((p) => p.entityId),
+      [terms[0].id],
+      'only the topic above five articles is listed',
+    );
     const xml = await app.inject('/sitemaps/topics.xml');
     assert.equal(xml.statusCode, 200);
     assert.ok(xml.body.includes(`${SEO_ORIGIN}/topics/${encodeURIComponent(terms[0].key)}/`));
@@ -122,12 +130,8 @@ export async function runIndexabilityIntegration(pool: Pool) {
     for (const [i, term] of terms.entries()) {
       const response = await app.inject(`/api/pages/topics/${encodeURIComponent(term.key)}`);
       assert.equal(response.statusCode, 200);
-      assert.equal(response.json().page.indexable, i !== 3);
-      assert.equal(
-        xml.body.includes(`/topics/${encodeURIComponent(term.key)}/`),
-        [0, 1, 2, 5, 6].includes(i),
-        'sitemap preserves the old >=1 valid evidence set without adding a page noindex gate',
-      );
+      assert.equal(response.json().page.indexable, i === 0);
+      assert.equal(xml.body.includes(`/topics/${encodeURIComponent(term.key)}/`), i === 0, 'noindex topics stay out of the sitemap');
     }
     const pick = (rows: { entityId: string; canonicalPath: string; lastmod: unknown }[]) =>
       rows.map((p) => [p.entityId, p.canonicalPath, p.lastmod instanceof Date ? p.lastmod.toISOString() : p.lastmod]);
@@ -147,11 +151,11 @@ export async function runIndexabilityIntegration(pool: Pool) {
     const lowFrequency = await getPageIndexability(pool, 'blog', String(blogs[1]));
     assert.equal(lowFrequency.indexable, true, 'single low-frequency blog has no multi-blog minimum');
     return {
-      noNewContentThresholds: true,
+      thinTopicsNoindex: true,
       samePostDeduplicated: true,
       privateExcluded: true,
       staleAndFutureExcluded: true,
-      legacySitemapMembershipPreserved: true,
+      sitemapMatchesIndexable: true,
       chineseEncoding: true,
       unknown404: true,
       lowFrequencyBlogPreserved: true,

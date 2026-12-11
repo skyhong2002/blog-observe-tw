@@ -112,7 +112,7 @@ describe('durable topic history reads', () => {
     const history = await readTopicHistory(f.pool, id);
     expect(history).toMatchObject({ total: 1, confirmed: 0, pending: 1, articles: [{ id: 5, evidenceState: 'pending', observedAt: at }] });
     expect(Object.keys(history.articles[0]).sort()).toEqual(
-      ['id', 'title', 'url', 'publishedAt', 'blogSlug', 'blogName', 'evidenceState', 'observedAt'].sort(),
+      ['id', 'title', 'url', 'publishedAt', 'imageUrl', 'blogSlug', 'blogName', 'evidenceState', 'observedAt'].sort(),
     );
     const sql = historyEvidenceSql();
     expect(sql).toContain("b.status='verified'");

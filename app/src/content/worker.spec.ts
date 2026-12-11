@@ -1,8 +1,16 @@
 import type { Pool } from 'mysql2/promise';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ ingest: vi.fn(), fetch: vi.fn(), rule: vi.fn() }));
-vi.mock('../crawl/feed.ts', () => ({ politeFetch: mocks.fetch }));
+const mocks = vi.hoisted(() => ({ ingest: vi.fn(), fetch: vi.fn(), rule: vi.fn(), saveImage: vi.fn() }));
+vi.mock('../crawl/feed.ts', () => ({
+  politeFetch: mocks.fetch,
+  articleIdentityKey: (url: string) => url.replace(/\/$/, ''),
+  isAllowedCrawlUrl: () => true,
+}));
+vi.mock('./post-images.ts', async (original) => ({
+  ...(await original<typeof import('./post-images.ts')>()),
+  savePostImage: mocks.saveImage,
+}));
 vi.mock('../jobs/budget.ts', () => ({ reserveBudget: async () => true }));
 vi.mock('../jobs/lease.ts', () => ({
   withJobLease: async (_p: unknown, _n: string, fn: (assert: () => Promise<void>) => unknown) => fn(async () => {}),
@@ -55,7 +63,11 @@ function fixture() {
     execute: vi.fn(async () => [{}]),
   };
   const pool = { execute: vi.fn(async () => [{}]), query: vi.fn(async () => [[post]]), getConnection: vi.fn(async () => connection) };
-  mocks.fetch.mockResolvedValue(new Response('<article>body</article>', { headers: { 'content-type': 'text/html' } }));
+  mocks.fetch.mockResolvedValue(
+    new Response('<head><meta property="og:image" content="/og.jpg"></head><article>body</article>', {
+      headers: { 'content-type': 'text/html' },
+    }),
+  );
   mocks.ingest.mockImplementation(async () => {
     events.push('ingest');
     return { postId: 1, status: 'ok', changed: true, hash: 'internal' };
@@ -65,6 +77,16 @@ function fixture() {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.rule.mockResolvedValue({ revision: 1, adapterId: 'generic', rules: {} });
+});
+describe('article thumbnails', () => {
+  it("keeps the fetched article page's og:image; a failing image write never fails the body", async () => {
+    const f = fixture();
+    mocks.saveImage.mockRejectedValueOnce(Error('db down'));
+    const result = await runContentBatch(f.pool, { limit: 1 });
+    expect(mocks.saveImage).toHaveBeenCalledWith(f.pool, 1, 'https://anise.tw/og.jpg', 'found', expect.any(Date));
+    expect(f.events).toEqual(['begin', 'ingest', 'commit', 'release']);
+    expect(result.processed).toBe(1);
+  });
 });
 describe('content committed adoption', () => {
   it('queues only after commit and release, and forwards no body/hash', async () => {

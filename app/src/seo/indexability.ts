@@ -15,6 +15,14 @@ import { getPublicPages, type PublicPage, type PublicPageKind } from './page-rou
 
 export const INDEXABILITY_WINDOW_DAYS = 90;
 export const INDEXABILITY_CACHE_MS = 0;
+/**
+ * A topic page with this many public articles or fewer is noindex and left out of the sitemap (user rule
+ * 2026-12-12). The page itself still renders, links and is followed; only search indexing is withheld.
+ * web/src/lib/seo.ts topicRobots applies the same number to the page's own `posts`.
+ */
+export const TOPIC_NOINDEX_MAX_POSTS = 5;
+export const THIN_TOPIC_REASON = 'few-articles';
+export const thinTopic = (posts: number) => posts <= TOPIC_NOINDEX_MAX_POSTS;
 export type PageIndexability = {
   indexable: boolean;
   indexabilityReason: string | null;
@@ -37,14 +45,14 @@ export const legacySitemapBlog = (row: RowDataPacket) =>
 export const topicIndexabilitySql = `WITH ${evidence(false, true)}
  SELECT SUBSTRING(r.topic_id,5) entity_id,COUNT(*) posts,COUNT(DISTINCT r.blog_id) blogs,MAX(${validPostDate}) lastmod
  FROM recent r JOIN posts p ON p.id=r.post_id GROUP BY r.topic_id`;
-/** Counts describe observed coverage, never a new minimum-content or low-frequency noindex gate. */
+/** Noise terms and topics with at most TOPIC_NOINDEX_MAX_POSTS articles are not indexable; there is no blog minimum. */
 export function topicIndexability(
   counts: { posts: number; blogs: number },
   currentVersion: string | null,
   term?: { exclusionReason: string | null; inactiveReason: string | null; label?: string } | null,
 ): PageIndexability {
   const excluded = term?.exclusionReason || (typeof term?.label === 'string' ? publicationExclusionReason(term.label) : null);
-  const reason = excluded ? 'excluded-term' : null;
+  const reason = excluded ? 'excluded-term' : thinTopic(counts.posts) ? THIN_TOPIC_REASON : null;
   return { indexable: !reason, indexabilityReason: reason, windowDays: 90, ...counts, currentVersion };
 }
 class PageIndexabilityStore {
@@ -140,8 +148,11 @@ class PageIndexabilityStore {
   async sitemap(kind: PublicPageKind): Promise<IndexablePage[]> {
     return this.cache.get(`sitemap:${kind}`, async () => {
       const projection = await this.projection();
-      // Match the deployed sitemap set: >=1 valid article in 90 days, with no 3-post/2-blog gate.
-      const rows = kind === 'blog' ? [...projection.blogs].filter(([id]) => projection.sitemapBlogIds.has(id)) : [...projection.topics];
+      // Blogs: >=1 valid article in 90 days. Topics: more than TOPIC_NOINDEX_MAX_POSTS articles in 90 days; no blog minimum.
+      const rows =
+        kind === 'blog'
+          ? [...projection.blogs].filter(([id]) => projection.sitemapBlogIds.has(id))
+          : [...projection.topics].filter(([, counts]) => !thinTopic(counts.posts));
       const pages: IndexablePage[] = [];
       for (let offset = 0; offset < rows.length; offset += 500) {
         const batch = rows.slice(offset, offset + 500);
@@ -202,18 +213,20 @@ export async function getPageIndexability(
   if (kind !== 'topic' || !historyReadsEnabled()) return store(pool).page(kind, entityId);
   disposition ??= await topicHistoryDisposition(pool, entityId);
   const [counts] = disposition.status === 'available' ? await cumulativeTopics(pool, [disposition.canonicalId]) : [];
+  const posts = Number(counts?.posts ?? 0);
+  const reason = disposition.status !== 'available' ? disposition.status : thinTopic(posts) ? THIN_TOPIC_REASON : null;
   return {
-    indexable: disposition.status === 'available',
-    indexabilityReason: disposition.status === 'available' ? null : disposition.status,
+    indexable: !reason,
+    indexabilityReason: reason,
     windowDays: null,
-    posts: Number(counts?.posts ?? 0),
+    posts,
     blogs: Number(counts?.blogs ?? 0),
     currentVersion: null,
   };
 }
 export async function getIndexablePages(pool: Pool, kind: PublicPageKind): Promise<IndexablePage[]> {
   if (kind !== 'topic' || !historyReadsEnabled()) return store(pool).sitemap(kind);
-  const rows = await cumulativeTopics(pool),
+  const rows = (await cumulativeTopics(pool)).filter((row) => !thinTopic(Number(row.posts))),
     result: IndexablePage[] = [];
   for (let offset = 0; offset < rows.length; offset += 500) {
     const batch = rows.slice(offset, offset + 500),
@@ -248,11 +261,12 @@ export async function getPageMetadata(pool: Pool, kind: PublicPageKind, entityId
     const counts = await cumulativeTopics(pool, [...registry.keys()]);
     for (const row of counts) {
       const page = registry.get(row.entity_id);
+      const thin = thinTopic(Number(row.posts));
       if (page)
         result.set(row.entity_id, {
           ...page,
-          indexable: true,
-          indexabilityReason: null,
+          indexable: !thin,
+          indexabilityReason: thin ? THIN_TOPIC_REASON : null,
           windowDays: null,
           posts: Number(row.posts),
           blogs: Number(row.blogs),

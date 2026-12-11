@@ -20,6 +20,8 @@ export type HistoryArticle = {
   title: string;
   url: string;
   publishedAt: string | null;
+  /** The post's thumbnail (feed image or its page's og:image); the web shows only public https URLs. */
+  imageUrl: string | null;
   blogSlug: string;
   blogName: string;
   blogCanonicalPath?: string;

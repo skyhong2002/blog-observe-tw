@@ -5,7 +5,7 @@ import TopicDetailView, { TopicDetailFromUrl } from '@/components/public/TopicDe
 import { TOPIC_DETAIL_PERIOD } from '@/lib/page-links';
 import { getPublicPage, publicJsonOrNull } from '@/lib/public-api';
 import { topicApiPath } from '@/lib/public-query';
-import { breadcrumbSchema, pageMetadata, serializeJsonLd, shortText } from '@/lib/seo';
+import { breadcrumbSchema, pageMetadata, serializeJsonLd, shortText, topicRobots } from '@/lib/seo';
 import { type TopicDetail, topicPageDescription } from '@/lib/topics';
 import type { PublicLoad } from '@/lib/use-public-json';
 
@@ -36,7 +36,8 @@ async function topicOf(params: Props['params']) {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { page, topic } = await topicOf(params);
   const label = shortText(topic.label, 60);
-  return pageMetadata(page.canonicalPath, `「${label}」話題`, topicPageDescription(label));
+  // Keeps its self canonical; a topic with at most TOPIC_NOINDEX_MAX_POSTS articles is kept out of search (seo.ts).
+  return { ...pageMetadata(page.canonicalPath, `「${label}」話題`, topicPageDescription(label)), ...topicRobots(page.posts) };
 }
 
 export default async function Page({ params }: Props) {

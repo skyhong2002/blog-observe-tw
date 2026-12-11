@@ -119,7 +119,7 @@ export const pageApiPath = (kind: PageKind, key: string) => `/api/pages/${kind =
 /**
  * GET /api/pages/... `page` (app/src/seo/page-api.ts). A registered page gets
  * the same indexable metadata as any public page; unknown or noise keys are the
- * gateway's 404. The counts are descriptive only and never drive robots; any
+ * gateway's 404. A topic's `posts` decides its robots (seo.ts topicRobots); any
  * indexable/indexabilityReason fields in the answer are ignored. Blog counts
  * cover 90 days; topic counts cover 90 days, or with windowDays null the whole
  * durable history (history reads on).

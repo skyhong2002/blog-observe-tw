@@ -27,6 +27,9 @@ export async function seedContentVisibility(pool) {
     topicIds: [digest(`${marker}-shared`), digest(`${marker}-a-only`)],
     tagId: 0,
     tagSlug: `${marker}-native`,
+    // Five older evidence-only articles per topic (shared: blog B, a-only: blog A), so each topic has six and is
+    // indexable (a topic page with at most five articles is noindex and not in the sitemap).
+    extraPosts: [],
   };
   try {
     for (let i = 0; i < 3; i++) {
@@ -59,6 +62,20 @@ export async function seedContentVisibility(pool) {
           "INSERT INTO topic_article_evidence(canonical_id,post_id,source,state,source_snapshot_id,post_hash,matcher_version,first_observed_at,last_observed_at,checked_at,published_at) VALUES(?,?,'title','confirmed',?,?,?,?,?,?,?)",
           [fixture.topicIds[t], fixture.posts[i], snapshot, digest(`${marker}-${i}`), MATCHER_VERSION, now, now, now, published],
         );
+      const owner = t === 0 ? 1 : 0;
+      for (let k = 0; k < 5; k++) {
+        const hash = digest(`${marker}-extra-${t}-${k}`);
+        const at = new Date(published.getTime() - (k + 1) * 3600_000);
+        const [extra] = await pool.execute(
+          'INSERT INTO posts(blog_id,guid,url,title,summary,content_hash,published_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)',
+          [fixture.blogs[owner], `${marker}-extra-${t}-${k}`, `https://${fixture.slugs[owner]}.example/extra-${t}-${k}`, `${marker} topic-${t}-extra-${k}`, 'Public fixture summary', hash, at, now, now],
+        );
+        fixture.extraPosts.push(extra.insertId);
+        await pool.execute(
+          "INSERT INTO topic_article_evidence(canonical_id,post_id,source,state,source_snapshot_id,post_hash,matcher_version,first_observed_at,last_observed_at,checked_at,published_at) VALUES(?,?,'title','confirmed',?,?,?,?,?,?,?)",
+          [fixture.topicIds[t], extra.insertId, snapshot, hash, MATCHER_VERSION, now, now, now, at],
+        );
+      }
     }
     const [tag] = await pool.execute(
       "INSERT INTO tags(slug,label,normalized_label,status,visibility,first_seen_at,last_seen_at,created_at,updated_at) VALUES(?,?,?,'active','public',?,?,?,?)",
@@ -90,7 +107,8 @@ export async function mutateContentVisibility(pool, fixture, action) {
   if (['hide', 'seed', 'rejected', 'moved'].includes(action))
     await pool.execute('UPDATE blogs SET status=? WHERE id=?', [action === 'hide' ? 'seed' : action, fixture.blogs[0]]);
   else if (action === 'restore') await pool.execute("UPDATE blogs SET status='verified' WHERE id=?", [fixture.blogs[0]]);
-  else if (action === 'delete') await pool.execute('DELETE FROM posts WHERE id=?', [fixture.posts[0]]);
+  // The a-only topic's other articles go with it, so the topic itself is gone (410), not a five-article page.
+  else if (action === 'delete') await pool.query('DELETE FROM posts WHERE id IN (?)', [[fixture.posts[0], ...fixture.extraPosts.slice(5)]]);
   else throw Error('invalid_fixture_action');
   return performance.now();
 }
@@ -107,6 +125,7 @@ export async function cleanupContentVisibility(pool, fixture) {
   }
   await pool.query('DELETE FROM topic_article_evidence WHERE canonical_id IN (?)', [fixture.topicIds]);
   await pool.query('DELETE FROM topic_pages WHERE canonical_id IN (?)', [fixture.topicIds]);
+  if (fixture.extraPosts?.length) await pool.query('DELETE FROM posts WHERE id IN (?)', [fixture.extraPosts]);
   if (fixture.posts.length) {
     await pool.query('DELETE FROM relation_links WHERE source_post_id IN (?)', [fixture.posts]);
     await pool.query('DELETE FROM relation_observations WHERE post_id IN (?)', [fixture.posts]);

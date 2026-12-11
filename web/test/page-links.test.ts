@@ -260,17 +260,21 @@ test('page API reads: unknown is a 404 (null), a wrong-shaped 200 throws, no coo
   for (const init of seen) assert.deepEqual(init.headers, { accept: 'application/json' });
 });
 
-test('metadata: canonical, OG and JSON-LD use canonicalPath; every registered page is a normal indexable page', () => {
+test('metadata: canonical, OG and JSON-LD use canonicalPath; blog pages are always indexable, topics only above five articles', () => {
   const meta = pageMetadata(`/topics/${TRAVEL}/`, '「旅行」話題', 'd');
   assert.equal(meta.alternates.canonical, `https://weblog.tw/topics/${TRAVEL}/`);
   assert.equal(meta.openGraph.url, `https://weblog.tw/topics/${TRAVEL}/`);
-  assert.equal((meta as { robots?: unknown }).robots, undefined);
+  assert.deepEqual(meta.robots, { index: true, follow: true, 'max-image-preview': 'large' }, 'every public page states its robots');
   for (const file of ['app/blogs/[slug]/page.tsx', 'app/topics/[id]/page.tsx']) {
     const text = source(file);
     assert.match(text, /generateMetadata[\s\S]*pageMetadata\(\s*page\.canonicalPath,/, file);
     assert.match(text, /breadcrumbSchema\(\[\s*\[[^\]]+\],\s*\[page\.canonicalPath,/, file);
-    // No robots decision from counts, blog status or term activity: unknown/noise keys are the gateway's 404.
-    assert.ok(!/robots|indexab|noindex|\.posts|\.blogs/.test(text), file);
+    // No robots decision from blog status, term activity or blog counts: unknown/noise keys are the gateway's 404.
+    // The one robots rule: a topic page with at most five articles is noindex, follow (seo.ts topicRobots).
+    if (file.startsWith('app/topics/')) {
+      assert.match(text, /\.\.\.topicRobots\(page\.posts\)/, file);
+      assert.ok(!/robots:|indexab|noindex|\.blogs/.test(text), file);
+    } else assert.ok(!/robots|indexab|noindex|\.posts|\.blogs/.test(text), file);
     // Unknown keys and gateway 404s are real 404s.
     assert.match(text, /if \(!page\) notFound\(\);/, file);
   }

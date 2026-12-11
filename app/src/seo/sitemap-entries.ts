@@ -2,7 +2,7 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { historyReadsEnabled } from '../topics/history-contracts.ts';
 import { historyPublicEvidenceSql, historyPublicTopicSql } from '../topics/history-read.ts';
 import { exclusionReason } from '../topics/policy.ts';
-import { getIndexablePages, legacySitemapBlog, validPostDate } from './indexability.ts';
+import { getIndexablePages, legacySitemapBlog, TOPIC_NOINDEX_MAX_POSTS, validPostDate } from './indexability.ts';
 import { isPublicRouteKey, publicPage } from './page-routes.ts';
 
 /**
@@ -58,7 +58,10 @@ export async function sitemapTopicRoutes(pool: Pool): Promise<number> {
   return Number(row?.n ?? 0);
 }
 
-/** Listed topics in one ID range, each with at least one public history article; lastmod is its newest one. */
+/**
+ * Listed topics in one ID range with more than TOPIC_NOINDEX_MAX_POSTS public history articles (fewer are noindex);
+ * lastmod is the newest one. The count is cumulativeTopics' COUNT(DISTINCT p.id) over the same evidence rule.
+ */
 export async function sitemapTopics(pool: Pool, range: TopicRange): Promise<SitemapEntry[]> {
   if (!historyReadsEnabled())
     return (await getIndexablePages(pool, 'topic'))
@@ -77,8 +80,8 @@ export async function sitemapTopics(pool: Pool, range: TopicRange): Promise<Site
     if (listed.length) {
       const [dates] = await pool.query<RowDataPacket[]>(
         `SELECT e.canonical_id,MAX(p.published_at) lastmod FROM topic_article_evidence e JOIN posts p ON p.id=e.post_id JOIN blogs b ON b.id=p.blog_id
-         WHERE e.canonical_id IN (?) AND ${historyPublicEvidenceSql} GROUP BY e.canonical_id`,
-        [listed.map((row) => row.entity_id)],
+         WHERE e.canonical_id IN (?) AND ${historyPublicEvidenceSql} GROUP BY e.canonical_id HAVING COUNT(DISTINCT p.id)>?`,
+        [listed.map((row) => row.entity_id), TOPIC_NOINDEX_MAX_POSTS],
       );
       const newest = new Map(dates.map((row) => [String(row.canonical_id), row.lastmod]));
       for (const row of listed)
