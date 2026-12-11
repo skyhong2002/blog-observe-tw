@@ -297,6 +297,31 @@ describe('topic detail', () => {
     expectLongNotesInsideOnly($);
   });
 
+  test('every article row, recent and past, shows its blog icon before the blog name and a thumbnail when it has one', () => {
+    const withImage = { ...detail().articles[0], imageUrl: 'https://img.example.com/hualien.jpg' };
+    const recent = render(<TopicDetailView id={ID} path={PATH} days="30" load={ready(detail({ articles: [withImage] }))} />, PATH);
+    const history = {
+      articles: [{ ...historyArticle(1, 'confirmed'), imageUrl: null }],
+      nextCursor: null,
+      confirmed: 1,
+      pending: 0,
+      total: 1,
+      lastObservedAt: '2026-02-15T00:00:00.000Z',
+    };
+    const past = render(<TopicDetailView id={ID} path={PATH} days="7" load={ready(detail({ articles: [], history }))} />, PATH);
+    for (const [$, section, thumbnail] of [
+      [recent, '相關文章', 'https://img.example.com/hualien.jpg'],
+      [past, '過去觀測到的文章', undefined],
+    ] as const) {
+      const row = sectionTitled($, section).find('li').first();
+      const blog = row.find('a[href^="/blogs/"]').first();
+      // The icon (a logo, or the name's first character when there is none) comes before the name, inside the link.
+      expect(blog.children().first().is('img, span[aria-hidden="true"]'), section).toBe(true);
+      expect(blog.text()).toContain('甲');
+      expect(row.find('[data-vital-region="article-thumbnail"] img').attr('src'), section).toBe(thumbnail);
+    }
+  });
+
   test('an empty period without history leaves the article list blank and still renders one block after it', () => {
     const $ = render(<TopicDetailView id={ID} path={PATH} days="30" load={ready(detail({ articles: [], blogs: [] }))} />, PATH);
     const block = expectOnePageBlock($);

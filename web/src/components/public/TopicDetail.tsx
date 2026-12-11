@@ -66,6 +66,16 @@ function ArticleRow({
   );
 }
 
+/** The row's blog: its site icon (the local /favicons/ mark) before its name, as in ArticleListItem. */
+function RowBlog({ slug, canonicalPath, name }: { slug: string; canonicalPath?: string; name: string }) {
+  return (
+    <Link {...blogLink(slug, canonicalPath)} className="inline-flex items-center gap-1.5 align-middle">
+      <BlogIcon media={slug} title={name} size={16} />
+      {name}
+    </Link>
+  );
+}
+
 /** The original article, with SourceLink's open_original marker; a non-http(s) URL stays plain text. */
 function ArticleTitle({ url, title: raw }: { url: string; title: string }) {
   const title = displayTitle(raw);
@@ -141,7 +151,7 @@ function HistoryList({ history }: { history: Pick<TopicHistory, 'articles'> }) {
         <ArticleRow key={a.id} url={a.url} title={a.title} imageUrl={a.imageUrl}>
           <ArticleTitle url={a.url} title={a.title} />
           <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-            <Link {...blogLink(a.blogSlug, a.blogCanonicalPath)}>{a.blogName}</Link>
+            <RowBlog slug={a.blogSlug} canonicalPath={a.blogCanonicalPath} name={a.blogName} />
             {a.publishedAt ? (
               <>
                 {' '}
@@ -311,7 +321,8 @@ export default function TopicDetailView({
                     <ArticleRow key={a.id} url={a.url} title={a.title} imageUrl={a.imageUrl}>
                       <ArticleTitle url={a.url} title={a.title} />
                       <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-                        <Link {...blogLink(a.blogSlug, a.blogCanonicalPath)}>{a.blogName}</Link> · <RelativeTime value={a.publishedAt} />
+                        <RowBlog slug={a.blogSlug} canonicalPath={a.blogCanonicalPath} name={a.blogName} /> ·{' '}
+                        <RelativeTime value={a.publishedAt} />
                       </p>
                     </ArticleRow>
                   ))}
