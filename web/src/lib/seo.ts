@@ -24,7 +24,13 @@ export function shortText(value: string | null | undefined, max = 120): string {
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
-/** title, description, self canonical, Open Graph and Twitter for one public page. */
+/**
+ * Every public page states its robots in the head (user rule 2026-12-12): index, follow, and large image previews so
+ * search results may show article thumbnails. Thin topic pages override it with topicRobots.
+ */
+export const PUBLIC_ROBOTS = { index: true, follow: true, 'max-image-preview': 'large' } as const;
+
+/** title, description, self canonical, robots, Open Graph and Twitter for one public page. */
 export function pageMetadata(path: string, title: string | null, description: string) {
   const url = absoluteUrl(path);
   const fullTitle = title ? `${title} · ${SITE_NAME}` : SITE_TITLE;
@@ -33,6 +39,7 @@ export function pageMetadata(path: string, title: string | null, description: st
     title: { absolute: fullTitle },
     description,
     alternates: { canonical: url },
+    robots: PUBLIC_ROBOTS,
     openGraph: { type: 'website' as const, locale: 'zh_TW', siteName: SITE_NAME, title: fullTitle, description, url, images },
     twitter: { card: 'summary_large_image' as const, title: fullTitle, description, images },
   };
@@ -73,6 +80,14 @@ export const privatePageMetadata = (title: string) => ({
   title: { absolute: `${title} · ${SITE_NAME}` },
   robots: { index: false, follow: false },
 });
+
+/**
+ * A topic page with this many public articles or fewer is noindex (user rule 2026-12-12); the gateway leaves the same
+ * pages out of the sitemap (app/src/seo/indexability.ts TOPIC_NOINDEX_MAX_POSTS). Links on it are still followed.
+ */
+export const TOPIC_NOINDEX_MAX_POSTS = 5;
+/** robots metadata for a topic page from its page API `posts` (the cumulative public article count); spread after pageMetadata. */
+export const topicRobots = (posts: number) => (posts <= TOPIC_NOINDEX_MAX_POSTS ? { robots: { index: false, follow: true } } : {});
 
 /** /blogs/<slug>/ with the slug percent-encoded once (the legacy, stable-slug URL). */
 export const blogPath = (slug: string) => `/blogs/${encodeURIComponent(slug)}/`;

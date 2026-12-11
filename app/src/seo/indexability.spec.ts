@@ -1,23 +1,44 @@
 import type { Pool } from 'mysql2/promise';
 import { describe, expect, it, vi } from 'vitest';
-import { getIndexablePages, getPageIndexability, INDEXABILITY_CACHE_MS, topicIndexability, topicIndexabilitySql } from './indexability.ts';
+import {
+  getIndexablePages,
+  getPageIndexability,
+  INDEXABILITY_CACHE_MS,
+  TOPIC_NOINDEX_MAX_POSTS,
+  topicIndexability,
+  topicIndexabilitySql,
+} from './indexability.ts';
 
 const active = { exclusionReason: null, inactiveReason: null };
 describe('shared topic page indexability', () => {
-  it('never adds minimum article, blog-count or recency gates to a resolvable page', () => {
+  it('is noindex at TOPIC_NOINDEX_MAX_POSTS (5) articles or fewer, with no blog-count minimum', () => {
+    expect(TOPIC_NOINDEX_MAX_POSTS).toBe(5);
     for (const counts of [
-      { posts: 3, blogs: 2 },
-      { posts: 2, blogs: 2 },
+      { posts: 6, blogs: 1 },
       { posts: 30, blogs: 1 },
-      { posts: 1, blogs: 1 },
-      { posts: 0, blogs: 0 },
+      { posts: 6, blogs: 6 },
     ]) {
       expect(topicIndexability(counts, 'current', active)).toMatchObject({ indexable: true, indexabilityReason: null, ...counts });
     }
+    for (const counts of [
+      { posts: 5, blogs: 5 },
+      { posts: 3, blogs: 2 },
+      { posts: 1, blogs: 1 },
+      { posts: 0, blogs: 0 },
+    ]) {
+      expect(topicIndexability(counts, 'current', active)).toMatchObject({
+        indexable: false,
+        indexabilityReason: 'few-articles',
+        ...counts,
+      });
+    }
     expect(INDEXABILITY_CACHE_MS).toBe(0);
   });
-  it('only reports explicit noise and preserves inactive or missing-current page policy', () => {
-    const counts = { posts: 0, blogs: 0 };
+  it('reports explicit noise first and preserves inactive or missing-current page policy', () => {
+    expect(topicIndexability({ posts: 0, blogs: 0 }, 'current', { ...active, exclusionReason: 'tag-noise' }).indexabilityReason).toBe(
+      'excluded-term',
+    );
+    const counts = { posts: 6, blogs: 1 };
     expect(topicIndexability(counts, 'current', { ...active, exclusionReason: 'tag-noise' }).indexabilityReason).toBe('excluded-term');
     expect(topicIndexability(counts, 'current', { ...active, label: '???' }).indexabilityReason).toBe('excluded-term');
     expect(topicIndexability(counts, 'current', { ...active, inactiveReason: 'low-frequency' }).indexable).toBe(true);
@@ -64,11 +85,18 @@ describe('shared topic page indexability', () => {
     posts = 0;
     expect((await getPageIndexability(pool, 'blog', '1')).posts).toBe(0);
   });
-  it('keeps a one-post, one-blog topic in the deployed sitemap set', async () => {
-    const id = 'a'.repeat(64);
+  it('keeps a six-post, one-blog topic in the sitemap set and drops a five-post one as noindex', async () => {
+    const id = 'a'.repeat(64),
+      thin = 'b'.repeat(64);
     const query = vi.fn(async (sql: string) => {
       if (sql.includes('FROM topic_current')) return [[{ id: 'current' }]];
-      if (sql.startsWith('WITH ')) return [[{ entity_id: id, posts: 1, blogs: 1, lastmod: null }]];
+      if (sql.startsWith('WITH '))
+        return [
+          [
+            { entity_id: id, posts: 6, blogs: 1, lastmod: null },
+            { entity_id: thin, posts: 5, blogs: 3, lastmod: null },
+          ],
+        ];
       return [[]];
     });
     const connection = { query, beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {}, release: () => {} };
@@ -77,9 +105,14 @@ describe('shared topic page indexability', () => {
       query: async () => [[{ entity_id: id, canonical_key: 'single-post', stable_id: `tag:${id}` }]],
     } as unknown as Pool;
     expect(await getIndexablePages(pool, 'topic')).toEqual([
-      expect.objectContaining({ entityId: id, posts: 1, blogs: 1, indexable: true, canonicalPath: '/topics/single-post/' }),
+      expect.objectContaining({ entityId: id, posts: 6, blogs: 1, indexable: true, canonicalPath: '/topics/single-post/' }),
     ]);
-    expect(await getPageIndexability(pool, 'topic', id)).toMatchObject({ posts: 1, blogs: 1, indexable: true });
+    expect(await getPageIndexability(pool, 'topic', id)).toMatchObject({ posts: 6, blogs: 1, indexable: true });
+    expect(await getPageIndexability(pool, 'topic', thin)).toMatchObject({
+      posts: 5,
+      indexable: false,
+      indexabilityReason: 'few-articles',
+    });
   });
   it('uses only current valid verified article evidence and deduplicates title/body per post', () => {
     for (const sql of [

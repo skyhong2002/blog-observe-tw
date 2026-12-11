@@ -144,6 +144,8 @@ export type TopicDetail = {
     title: string;
     url: string;
     publishedAt: string | null;
+    /** List thumbnail (feed image or the page's og:image); ArticleThumbnail shows only public https URLs. */
+    imageUrl?: string | null;
     blogSlug: string;
     blogCanonicalPath?: string;
     blogName: string;
@@ -163,6 +165,7 @@ export type HistoryArticle = {
   title: string;
   url: string;
   publishedAt: string | null;
+  imageUrl?: string | null;
   blogSlug: string;
   blogName: string;
   blogCanonicalPath?: string;
@@ -344,6 +347,7 @@ export function historyRows(history: Pick<TopicHistory, 'articles'> | null | und
       title: a.title,
       url: a.url,
       publishedAt: a.publishedAt,
+      imageUrl: typeof a.imageUrl === 'string' ? a.imageUrl : null,
       blogSlug: a.blogSlug,
       blogName: a.blogName,
       ...(a.blogCanonicalPath === undefined ? {} : { blogCanonicalPath: a.blogCanonicalPath }),

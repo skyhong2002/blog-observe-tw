@@ -26,6 +26,7 @@ export async function runTopicHistoryReadIntegration(pool: Pool) {
     unknown = digest(`${run}-unknown`);
   let blog = 0,
     post = 0;
+  const extraPosts: number[] = [];
   const app = Fastify();
   registerPageApi(app, pool);
   const redirect = createPublicPageRedirect(pool);
@@ -88,16 +89,38 @@ export async function runTopicHistoryReadIntegration(pool: Pool) {
     assert.equal(detail?.history.articles[0].evidenceState, 'confirmed');
     assert.deepEqual(
       Object.keys(detail!.history.articles[0]).sort(),
-      ['id', 'title', 'url', 'publishedAt', 'blogSlug', 'blogName', 'evidenceState', 'observedAt'].sort(),
+      ['id', 'title', 'url', 'publishedAt', 'imageUrl', 'blogSlug', 'blogName', 'evidenceState', 'observedAt'].sort(),
     );
     const registry = await getPublicPages(pool, 'topic', [ids[0]]);
     assert.equal(registry.get(ids[0])?.canonicalPath, `/topics/${keys[0]}/`);
+    const thin = await getPageIndexability(pool, 'topic', ids[0]);
+    assert.deepEqual(
+      [thin.indexable, thin.indexabilityReason, thin.windowDays, thin.posts, thin.blogs],
+      [false, 'few-articles', null, 1, 1],
+    );
+    assert.equal((await getPageMetadata(pool, 'topic', [ids[0]])).get(ids[0])?.indexable, false, 'one article: page exists but noindex');
+    assert.ok(!(await getIndexablePages(pool, 'topic')).some((p) => p.entityId === ids[0]), 'a noindex topic is not in the sitemap');
+    assert.ok(!(await sitemapTopics(pool, { from: null, to: null })).some((p) => p.entityId === ids[0]));
+    // Five more confirmed articles, published before oldDate so lastmod stays oldDate, make six.
+    for (let i = 0; i < 5; i++) {
+      const extraDate = new Date(oldDate.getTime() - (i + 1) * 86400_000),
+        extraHash = digest(`${run}-extra-${i}`);
+      const [x] = await pool.execute<ResultSetHeader>(
+        'INSERT INTO posts(blog_id,guid,url,title,content_hash,published_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',
+        [blog, `${run}-extra-${i}`, `https://history.example/extra-${i}`, `公開文章${i}`, extraHash, extraDate, extraDate, now],
+      );
+      extraPosts.push(x.insertId);
+      await pool.execute(
+        'INSERT INTO topic_article_evidence(canonical_id,post_id,source,state,source_snapshot_id,post_hash,matcher_version,first_observed_at,last_observed_at,checked_at,published_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+        [ids[0], x.insertId, 'title', 'confirmed', snapshot, extraHash, MATCHER_VERSION, now, now, now, extraDate],
+      );
+    }
     const indexable = await getPageIndexability(pool, 'topic', ids[0]);
     assert.equal(indexable.indexable, true);
     assert.equal(indexable.windowDays, null);
-    assert.equal(indexable.posts, 1);
+    assert.equal(indexable.posts, 6);
     assert.equal(indexable.blogs, 1);
-    assert.equal((await getPageMetadata(pool, 'topic', [ids[0]])).size, 1);
+    assert.equal((await getPageMetadata(pool, 'topic', [ids[0]])).get(ids[0])?.indexable, true);
     const site = (await getIndexablePages(pool, 'topic')).find((p) => p.entityId === ids[0]);
     assert.ok(site);
     assert.equal(new Date(site.lastmod as Date).toISOString(), oldDate.toISOString());
@@ -127,7 +150,7 @@ export async function runTopicHistoryReadIntegration(pool: Pool) {
     await pool.execute('UPDATE posts SET content_hash=? WHERE id=?', [digest('changed'), post]);
     const pending = await readTopicHistory(pool, ids[0]);
     assert.equal(pending.pending, 1);
-    assert.equal(pending.confirmed, 0);
+    assert.equal(pending.confirmed, 5);
     assert.equal((await app.inject(`/topics/${keys[0]}/`)).statusCode, 200);
     await pool.execute("UPDATE blogs SET status='seed' WHERE id=?", [blog]);
     assert.equal((await topicHistoryDisposition(pool, ids[0])).status, 'masked');
@@ -145,6 +168,8 @@ export async function runTopicHistoryReadIntegration(pool: Pool) {
     await pool.execute("UPDATE topic_article_evidence SET state='confirmed' WHERE canonical_id=?", [ids[0]]);
     const [[e]] = await pool.query<RowDataPacket[]>('SELECT state FROM topic_article_evidence WHERE canonical_id=?', [ids[0]]);
     assert.equal(e.state, 'confirmed');
+    await pool.query('DELETE FROM topic_article_evidence WHERE post_id IN (?)', [extraPosts]);
+    await pool.query('DELETE FROM posts WHERE id IN (?)', [extraPosts]);
     await pool.execute('DELETE FROM posts WHERE id=?', [post]);
     assert.equal((await topicHistoryDisposition(pool, ids[0])).status, 'gone');
     assert.equal((await app.inject(`/topics/${keys[0]}/`)).statusCode, 410);
@@ -155,6 +180,7 @@ export async function runTopicHistoryReadIntegration(pool: Pool) {
     await pool.query('DELETE FROM topic_article_evidence WHERE canonical_id IN (?)', [ids]);
     await pool.query('DELETE FROM topic_pages WHERE canonical_id IN (?)', [ids]);
     if (post) await pool.query('DELETE FROM posts WHERE id=?', [post]);
+    if (extraPosts.length) await pool.query('DELETE FROM posts WHERE id IN (?)', [extraPosts]);
     if (blog) await pool.query('DELETE FROM blogs WHERE id=?', [blog]);
     if (oldFlag === undefined) delete process.env.BLOG_TOPIC_HISTORY_READ_ENABLED;
     else process.env.BLOG_TOPIC_HISTORY_READ_ENABLED = oldFlag;
@@ -229,11 +255,11 @@ async function countsMatchEvidenceDefinition(pool: Pool, app: ReturnType<typeof 
     );
     assert.deepEqual([Number(definition.posts), Number(definition.blogs), Number(definition.fresh)], [3, 2, 2]);
     const counts = await getPageIndexability(pool, 'topic', id);
-    assert.deepEqual([counts.posts, counts.blogs, counts.indexable], [3, 2, true]);
+    assert.deepEqual([counts.posts, counts.blogs, counts.indexable], [3, 2, false], 'three articles: noindex');
     const listed = (await getPageMetadata(pool, 'topic', [id])).get(id);
-    assert.deepEqual([listed?.posts, listed?.blogs], [3, 2]);
-    const site = (await getIndexablePages(pool, 'topic')).find((p) => p.entityId === id);
-    assert.equal(new Date(site?.lastmod as Date).toISOString(), new Date(definition.lastmod).toISOString());
+    assert.deepEqual([listed?.posts, listed?.blogs, listed?.indexable], [3, 2, false]);
+    assert.ok(!(await getIndexablePages(pool, 'topic')).some((p) => p.entityId === id), 'a noindex topic is not in the sitemap');
+    assert.ok(!(await sitemapTopics(pool, { from: null, to: null })).some((p) => p.entityId === id));
     const api = await app.inject(`/api/pages/topics/${key}`);
     assert.equal(api.statusCode, 200);
     assert.deepEqual([api.json().page.posts, api.json().page.blogs, api.json().page.entityId], [3, 2, id]);

@@ -73,7 +73,7 @@ test('history: confirmed and pending are labelled apart; pending never reads as 
   assert.equal(historySummary({}), '');
 });
 
-test('history: rows carry title, original URL, blog and dates only, never article text', () => {
+test('history: rows carry title, original URL, thumbnail, blog and dates only, never article text', () => {
   const rows = historyRows(
     history([
       article(1, 'pending', { content: '全文', body: '全文', excerpt: '摘要', html: '<p>全文</p>', blogCanonicalPath: '/blogs/a/' }),
@@ -85,11 +85,17 @@ test('history: rows carry title, original URL, blog and dates only, never articl
     'blogSlug',
     'evidenceState',
     'id',
+    'imageUrl',
     'observedAt',
     'publishedAt',
     'title',
     'url',
   ]);
+  assert.equal(rows[0].imageUrl, null, 'a row without a thumbnail is null, never a guess');
+  assert.equal(
+    historyRows(history([article(2, 'confirmed', { imageUrl: 'https://img.example.com/a.jpg' })]))[0].imageUrl,
+    'https://img.example.com/a.jpg',
+  );
   assert.ok(!JSON.stringify(rows).includes('全文'));
   assert.deepEqual(historyRows(undefined), []);
   assert.deepEqual(historyRows(null), []);
@@ -186,14 +192,15 @@ test('410: the server read is "not found" (the page 404s, never 500); the browse
   assert.deepEqual(await loader.load(topicApiPath(STABLE, '7'), (raw) => raw, new AbortController().signal), { status: 'gone' });
 });
 
-test('topic page: metadata names no fixed period; the page is per-request, indexable and free of searchParams', () => {
+test('topic page: metadata names no fixed period; the page is per-request, robots only from its article count, free of searchParams', () => {
   const description = topicPageDescription('旅行');
   assert.doesNotMatch(description, /近 ?30 ?天/);
   assert.match(description, /「旅行」/);
   const page = readFileSync(fileURLToPath(new URL('../src/app/topics/[id]/page.tsx', import.meta.url)), 'utf8');
   assert.match(page, /pageMetadata\(page\.canonicalPath, `「\$\{label\}」話題`, topicPageDescription\(label\)\)/);
   assert.doesNotMatch(page, /近 30 天台灣部落格/);
-  assert.doesNotMatch(page, /searchParams|noindex|robots|export const revalidate/);
+  assert.doesNotMatch(page, /searchParams|noindex|robots:|export const revalidate/);
+  assert.match(page, /\.\.\.topicRobots\(page\.posts\)/);
   assert.match(page, /export const dynamic = 'force-dynamic';/);
   assert.match(page, /if \(!page\) notFound\(\);/);
   assert.match(page, /if \(!data\?\.topic\) notFound\(\);/);

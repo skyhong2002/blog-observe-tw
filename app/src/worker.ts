@@ -3,6 +3,7 @@ import { Redis } from 'ioredis';
 import pino from 'pino';
 import { runAiBatch } from './ai/batch.ts';
 import { loadConfig } from './config.js';
+import { type ImageCursor, runPostImageBatch } from './content/post-images.ts';
 import { runContentBatch } from './content/worker.ts';
 import { runCandidateReviewBatch, runReaderReviewBatch } from './crawl/candidate-review.ts';
 import { runCuratedContentBatch } from './crawl/curated-content.ts';
@@ -78,6 +79,7 @@ const indexOptions = {
 const contentEnabled = process.env.BLOG_CONTENT_ENABLED === 'true';
 const shutdown = new AbortController();
 const missingIconsEnabled = process.env.BLOG_MISSING_FAVICONS_ENABLED !== 'false';
+const postImagesEnabled = process.env.BLOG_POST_IMAGES_ENABLED !== 'false';
 for (const [name, every, enabled] of [
   ['blogs-fulltext', 5 * 60_000, process.env.BLOG_SEARCH_FULLTEXT_ENABLED === 'true'],
   ['blogs-content', 5 * 60_000, contentEnabled],
@@ -96,6 +98,8 @@ for (const [name, every, enabled] of [
   ['blogs-curated-content', 5 * 60_000, true],
   ['blogs-curated-sync', 24 * 60 * 60_000, true],
   ['blogs-missing-icons', 15 * 60_000, missingIconsEnabled],
+  // Article thumbnails from each post's og:image: ten pages a run, POST_IMAGE_PAGES_DAILY a day.
+  ['blogs-post-images', 2 * 60_000, postImagesEnabled],
   ['blogs-public-routes', 15 * 60_000, true],
   // Ten homepages an hour, each blog again after 30 days: 作者 for feeds that name nobody, and the 經營者 filter.
   ['blogs-site-observations', 60 * 60_000, process.env.BLOG_SITE_OBSERVATIONS_ENABLED !== 'false'],
@@ -246,6 +250,25 @@ const worker = new Worker(
         delayMs: config.crawlDelayMs,
         timeoutMs: 6000,
       });
+    }
+    if (job.name === 'blogs-post-images') {
+      if (!postImagesEnabled) return { skipped: 'disabled' };
+      const cursorKey = `${config.queueName}:post-images-cursor`;
+      let cursor: ImageCursor | null = null;
+      try {
+        cursor = JSON.parse((await connection.get(cursorKey)) || 'null');
+      } catch {}
+      const result = await runPostImageBatch(store.pool, {
+        cursor,
+        limit: 10,
+        maxDurationMs: 110000,
+        signal: shutdown.signal,
+        userAgent: config.crawlUserAgent,
+        delayMs: config.crawlDelayMs,
+      });
+      if (result.cursor) await connection.set(cursorKey, JSON.stringify(result.cursor));
+      else await connection.del(cursorKey);
+      return result;
     }
     if (job.name === 'blogs-missing-icons') {
       if (!missingIconsEnabled) return { skipped: 'disabled' };

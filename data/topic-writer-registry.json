@@ -58,6 +58,15 @@
       "occurrences": 1
     },
     {
+      "path": "app/src/content/post-images.ts",
+      "digest": "1c04707999deeaafc76030607763d70dc69f380793ff72a8355deb03c070ac95",
+      "tables": [
+        "posts"
+      ],
+      "dynamic": false,
+      "occurrences": 1
+    },
+    {
       "path": "app/src/content/store.ts",
       "digest": "62b8848123f51d5fa2a0c068f8181a61b0e7cd64454a9f797cf79eca2d57412f",
       "tables": [],

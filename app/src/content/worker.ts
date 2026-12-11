@@ -1,5 +1,5 @@
 import type { Pool, RowDataPacket } from 'mysql2/promise';
-import { politeFetch } from '../crawl/feed.ts';
+import { articleIdentityKey, politeFetch } from '../crawl/feed.ts';
 import { vocusArticleCandidate, vocusProofFromHtml, vocusProofMatches } from '../crawl/vocus-publication.ts';
 import { reserveBudget } from '../jobs/budget.ts';
 import type { BatchOptions, BatchResult } from '../jobs/contracts.ts';
@@ -13,6 +13,7 @@ import { type AdoptionEnqueue, createSearchIndexAdoption } from '../search-index
 import { inPublication, wordpressEvidence } from './article-content.ts';
 import { CONTENT_VERSION, type ContentEvidence, type ContentRule } from './contracts.ts';
 import { TOO_LARGE, TOO_LARGE_RETRY_DAYS } from './page-size.ts';
+import { extractArticleImage, savePostImage } from './post-images.ts';
 import { contentRequestPlan } from './registry.ts';
 import { ingestContentEvidence, initializeContentRules, loadContentRule, recordContentAttempt } from './store.ts';
 
@@ -196,6 +197,16 @@ export async function runContentBatch(
             if (request.method === 'article-html' && !/text\/html|application\/xhtml/i.test(mime)) throw Error('content_type_mismatch');
             if (request.method === 'wordpress-api' && !/(?:application|text)\/.*json/i.test(mime)) throw Error('content_type_mismatch');
             const raw = await response.text();
+            // The article page is already here: keep its og:image when the feed gave none. Never fails the body.
+            if (request.method === 'article-html')
+              try {
+                if (articleIdentityKey(final) === articleIdentityKey(post.url)) {
+                  const image = extractArticleImage(raw, final);
+                  await savePostImage(pool, post.id, image, image ? 'found' : 'none', now());
+                }
+              } catch {
+                // A thumbnail is optional; the blogs-post-images job retries the page later.
+              }
             const base = {
               postId: post.id,
               blogId: post.blog_id,

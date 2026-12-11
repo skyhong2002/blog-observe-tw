@@ -5,6 +5,7 @@
 
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
+import ArticleThumbnail from '@/components/ArticleThumbnail';
 import BlogIcon from '@/components/BlogIcon';
 import FooterMethod from '@/components/FooterMethod';
 import Link from '@/components/NoPrefetchLink';
@@ -40,6 +41,29 @@ function sourceActivity(topic: NonNullable<TopicDetail['topic']>) {
   ]
     .filter(Boolean)
     .join(' · ');
+}
+
+/** One article row: its text on the left and, when it has one, the post's thumbnail on the right (as in ArticleListItem). */
+function ArticleRow({
+  url,
+  title,
+  imageUrl,
+  children,
+}: {
+  url: string;
+  title: string;
+  imageUrl?: string | null;
+  children: React.ReactNode;
+}) {
+  const href = externalHref(url);
+  return (
+    <li className="py-4">
+      <article className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">{children}</div>
+        {href ? <ArticleThumbnail src={imageUrl ?? null} href={href} title={displayTitle(title)} /> : null}
+      </article>
+    </li>
+  );
 }
 
 /** The original article, with SourceLink's open_original marker; a non-http(s) URL stays plain text. */
@@ -114,7 +138,7 @@ function HistoryList({ history }: { history: Pick<TopicHistory, 'articles'> }) {
   return (
     <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
       {historyRows(history).map((a) => (
-        <li className="py-4" key={a.id}>
+        <ArticleRow key={a.id} url={a.url} title={a.title} imageUrl={a.imageUrl}>
           <ArticleTitle url={a.url} title={a.title} />
           <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
             <Link {...blogLink(a.blogSlug, a.blogCanonicalPath)}>{a.blogName}</Link>
@@ -130,7 +154,7 @@ function HistoryList({ history }: { history: Pick<TopicHistory, 'articles'> }) {
           >
             {evidenceLabel(a.evidenceState, taipei(a.observedAt))}
           </p>
-        </li>
+        </ArticleRow>
       ))}
     </ul>
   );
@@ -284,12 +308,12 @@ export default function TopicDetailView({
                 <h2 className="font-semibold">相關文章</h2>
                 <ul className="mt-3 divide-y divide-zinc-200 dark:divide-zinc-800">
                   {data.articles.map((a) => (
-                    <li className="py-4" key={a.id}>
+                    <ArticleRow key={a.id} url={a.url} title={a.title} imageUrl={a.imageUrl}>
                       <ArticleTitle url={a.url} title={a.title} />
                       <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
                         <Link {...blogLink(a.blogSlug, a.blogCanonicalPath)}>{a.blogName}</Link> · <RelativeTime value={a.publishedAt} />
                       </p>
-                    </li>
+                    </ArticleRow>
                   ))}
                 </ul>
               </section>

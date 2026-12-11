@@ -399,7 +399,7 @@ export async function topicEvidenceDetail(
     args,
   );
   const [articles] = await pool.query<RowDataPacket[]>(
-    `WITH ${evidence(false, verifiedOnly)} SELECT p.id,p.title,p.url,p.published_at publishedAt,b.slug blogSlug,b.name blogName FROM recent r JOIN posts p ON p.id=r.post_id JOIN blogs b ON b.id=r.blog_id WHERE r.topic_id=? ORDER BY p.published_at DESC,p.id DESC LIMIT 101`,
+    `WITH ${evidence(false, verifiedOnly)} SELECT p.id,p.title,p.url,p.published_at publishedAt,p.image_url imageUrl,b.slug blogSlug,b.name blogName FROM recent r JOIN posts p ON p.id=r.post_id JOIN blogs b ON b.id=r.blog_id WHERE r.topic_id=? ORDER BY p.published_at DESC,p.id DESC LIMIT 101`,
     args,
   );
   return {

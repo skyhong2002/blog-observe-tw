@@ -117,6 +117,7 @@ try {
     ['public-routes', '../app/src/seo/page-routes.integration.ts', 'runPublicRoutesIntegration'],
     ['page-links', '../app/src/seo/page-links.integration.ts', 'runPageLinksIntegration'],
     ['indexability', '../app/src/seo/indexability.integration.ts', 'runIndexabilityIntegration'],
+    ['post-images', '../app/src/content/post-images.integration.ts', 'runPostImagesIntegration'],
     ['topics-ranking', '../app/src/topics/ranking.integration.ts', 'runTopicRankingIntegration'],
     ['home-ranking-freshness', '../app/src/topics/ranking-freshness.integration.ts', 'runRankingFreshnessIntegration'],
     ['topics-quality', '../app/src/topics/integration.ts', 'runTopicsQualityIntegration'],
@@ -176,7 +177,7 @@ try {
                             : process.argv[5] === 'scheduler-candidates'
                               ? suites.filter(([label]) => label.endsWith('-candidates'))
                               : process.argv[5] === 'sitemap'
-                                ? suites.filter(([label]) => label === 'indexability' || label === 'topic-history-read')
+                                ? suites.filter(([label]) => ['indexability', 'topic-history-read', 'post-images'].includes(label))
                                 : suites;
   if (process.argv[5] === 'site-claims') selected = suites.filter(([label]) => label === 'site-claims' || label === 'candidates');
   if (process.argv[5] === 'curated-directories') selected = suites.filter(([label]) => label === 'curated-directories');
