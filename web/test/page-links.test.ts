@@ -297,5 +297,7 @@ test('topic articles: original links carry open_original; blog links never do', 
   assert.match(text, /<a\s+href=\{href\}\s+data-analytics="open_original"/);
   assert.match(text, /<ArticleTitle url=\{a\.url\} title=\{a\.title\} \/>/);
   assert.equal(text.match(/open_original/g)?.length, 2); // the doc comment and the one anchor
-  assert.match(text, /<Link \{\.\.\.blogLink\(a\.blogSlug, a\.blogCanonicalPath\)\}>/);
+  // Blog links (icon + name, RowBlog) go to the blog's own page by its canonical path, with no open_original marker.
+  assert.match(text, /<Link \{\.\.\.blogLink\(slug, canonicalPath\)\} className="[^"]*">\s*<BlogIcon media=\{slug\}/);
+  assert.equal(text.match(/<RowBlog slug=\{a\.blogSlug\} canonicalPath=\{a\.blogCanonicalPath\} name=\{a\.blogName\} \/>/g)?.length, 2);
 });
