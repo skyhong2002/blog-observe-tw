@@ -82,8 +82,10 @@ export async function selectImageCandidates(pool: Pool, cursor: ImageCursor | nu
     [now, limit],
   );
   const after = cursor ? new Date(cursor.publishedAt) : fresh;
+  // Walk posts_published newest first and stop at LIMIT. Left to itself, production's optimizer started from blogs
+  // and filesorted every candidate post (0.7–1.4 s each run); this order reads 1–13 ms.
   const [older] = await pool.query<RowDataPacket[]>(
-    `SELECT ${COLUMNS} FROM posts p JOIN blogs b ON b.id=p.blog_id LEFT JOIN post_image_checks c ON c.post_id=p.id
+    `SELECT ${COLUMNS} FROM posts p FORCE INDEX (posts_published) STRAIGHT_JOIN blogs b ON b.id=p.blog_id LEFT JOIN post_image_checks c ON c.post_id=p.id
      WHERE (p.published_at<? OR (p.published_at=? AND p.id<?)) AND ${MISSING} AND c.post_id IS NULL
      ORDER BY p.published_at DESC,p.id DESC LIMIT ?`,
     [after, after, cursor?.id ?? 0, limit],
