@@ -122,5 +122,8 @@ describe('post image writes', () => {
       [6, 'none'], // gone
     ]);
     expect(writes.find((p) => p.length === 2)).toEqual(['https://img.example.com/a.jpg', 1]);
+    // The backward walk reads posts_published in order instead of sorting every candidate post.
+    const walk = query.mock.calls.map(([sql]) => sql).find((sql) => sql.includes('p.published_at<? OR'));
+    expect(walk).toMatch(/FROM posts p FORCE INDEX \(posts_published\) STRAIGHT_JOIN blogs b/);
   });
 });
