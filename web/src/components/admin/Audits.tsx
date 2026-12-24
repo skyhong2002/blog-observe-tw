@@ -160,7 +160,7 @@ export default function Audits() {
                         {a.note ? <span className="block text-zinc-700 dark:text-zinc-300">原因：{a.note}</span> : null}
                       </span>
                     </td>
-                    <td className={`${table.cell} max-w-28 truncate align-baseline sm:max-w-56`}>{target(a)}</td>
+                    <td className={`${table.cell} max-sm:max-w-32 max-sm:break-words sm:max-w-56 sm:truncate`}>{target(a)}</td>
                     <td className={`${table.cell} min-w-48 text-zinc-700 max-sm:hidden dark:text-zinc-300`}>
                       {a.note || <span className="text-zinc-400 dark:text-zinc-600">—</span>}
                     </td>

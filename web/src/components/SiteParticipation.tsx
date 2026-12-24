@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, type ReactNode, useCallback, useEffect, useState } from 'react';
+import { Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { taipei } from '@/lib/api';
 import { candidateReasonText } from '@/lib/candidate-reasons';
 import { blogHref } from '@/lib/page-links';
@@ -60,9 +60,11 @@ async function send<T extends object = { review?: { status: string }; error?: st
   return data;
 }
 function reviewMessage(review?: { status: string }) {
-  if (review?.status === 'listed') return '網站已收錄。';
-  if (review?.status === 'cooldown') return '已保存資料；近期已有檢查紀錄，可於一小時後重新要求檢查。';
-  if (review?.status === 'daily_limit') return '已保存資料；今天的即時檢查申請已達上限，仍會由例行排程檢查。';
+  // A claim that was already verified elsewhere comes back without a new check.
+  if (!review) return '';
+  if (review.status === 'listed') return '網站已收錄。';
+  if (review.status === 'cooldown') return '已保存資料；近期已有檢查紀錄，可於一小時後重新要求檢查。';
+  if (review.status === 'daily_limit') return '已保存資料；今天的即時檢查申請已達上限，仍會由例行排程檢查。';
   return '已排入優先檢查，結果可在「我的網站」或待查清單查看。排程每五分鐘執行，仍可能受抓取額度與連線狀況影響。';
 }
 export function ClaimInstructions({ challenge, busy, onVerify }: { challenge: Challenge; busy: boolean; onVerify: () => void }) {
@@ -98,7 +100,7 @@ export function ClaimInstructions({ challenge, busy, onVerify }: { challenge: Ch
         {busy ? '驗證中…' : '我已發布，驗證網站'}
       </button>
       <p className="text-[13px] leading-6 text-zinc-600 dark:text-zinc-400">
-        申請有效至 {taipei(challenge.expiresAt)}。驗證碼可公開放在網站，不包含帳號或 Email。
+        申請有效至 {taipei(challenge.expiresAt)}（台北時間）。驗證碼可公開放在網站，不包含帳號或 Email。
       </p>
     </div>
   );
@@ -114,6 +116,7 @@ export function SiteParticipation({
   initialChallenge,
   offer = ['claim', 'recommend'],
   embedded = false,
+  recommended,
   children,
 }: {
   home: string;
@@ -121,6 +124,8 @@ export function SiteParticipation({
   initialChallenge?: Challenge;
   offer?: readonly Mode[];
   embedded?: boolean;
+  /** The reason of a recommendation already on record: the form edits it instead of recommending again. */
+  recommended?: string;
   /** More buttons at the end of the row (the record's own 撤回). */
   children?: ReactNode;
 }) {
@@ -128,11 +133,22 @@ export function SiteParticipation({
   const [mode, setMode] = useState<Mode | null>(initialChallenge ? 'claim' : null);
   const [method, setMethod] = useState('about');
   const [relationship, setRelationship] = useState('both');
-  const [reason, setReason] = useState('');
+  const [reason, setReason] = useState(recommended ?? '');
   const [confirmed, setConfirmed] = useState(false);
   const [challenge, setChallenge] = useState<Challenge | null>(initialChallenge || null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
+  // A refreshed record closes steps that no longer apply: verified on another card, expired or withdrawn.
+  const token = initialChallenge?.token;
+  const known = useRef(token);
+  useEffect(() => {
+    if (known.current && !token) {
+      setChallenge(null);
+      setMode(null);
+    }
+    known.current = token;
+  }, [token]);
+  const editing = recommended !== undefined;
   async function act(action: () => Promise<string>) {
     setBusy(true);
     setMessage(null);
@@ -168,7 +184,14 @@ export function SiteParticipation({
           busy={busy}
           onVerify={() =>
             act(async () => {
-              const result = await send(`/api/me/sites/claims/${challenge.id}/verify`);
+              const result = await send(`/api/me/sites/claims/${challenge.id}/verify`).catch((error: unknown) => {
+                if (error instanceof Error && error.message === errors.claim_expired) {
+                  setChallenge(null);
+                  setMode(null);
+                  onChange?.();
+                }
+                throw error;
+              });
               setChallenge(null);
               setMode(null);
               return `網站控制權已驗證。${reviewMessage(result.review)}`;
@@ -196,7 +219,7 @@ export function SiteParticipation({
             disabled={busy}
             onClick={() => choose('recommend')}
           >
-            我想具名推薦這個網站
+            {editing ? '修改推薦理由' : '我想具名推薦這個網站'}
           </button>
         )}
         <button
@@ -219,11 +242,11 @@ export function SiteParticipation({
               if (mode === 'recommend') {
                 const result = await send('/api/me/sites/recommend', { url: home, confirm: confirmed, reason });
                 setMode(null);
-                return reviewMessage(result.review);
+                return editing ? '推薦理由已更新。' : reviewMessage(result.review);
               }
               const result = await send<Challenge>('/api/me/sites/claims', { url: home, method, relationship, confirm: confirmed });
               setChallenge(result);
-              return '驗證申請已建立，請依照下方步驟完成。';
+              return '驗證申請已建立，請依照上方步驟完成。';
             });
           }}
         >
@@ -248,7 +271,7 @@ export function SiteParticipation({
             </div>
           ) : (
             <label className="block space-y-1.5">
-              <span className="font-medium">推薦理由（選填，最多 500 字）</span>
+              <span className="font-medium">推薦理由（{editing ? '' : '選填，'}最多 500 字）</span>
               <textarea
                 className={field}
                 rows={3}
@@ -274,8 +297,8 @@ export function SiteParticipation({
             </span>
           </label>
           <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={busy || !confirmed} className={primary}>
-              {busy ? '處理中…' : mode === 'claim' ? '建立驗證申請' : '確認推薦並排入檢查'}
+            <button type="submit" disabled={busy || !confirmed || (mode === 'recommend' && editing && !reason.trim())} className={primary}>
+              {busy ? '處理中…' : mode === 'claim' ? '建立驗證申請' : editing ? '更新推薦理由' : '確認推薦並排入檢查'}
             </button>
             <button type="button" className={button} disabled={busy} onClick={() => setMode(null)}>
               取消
@@ -353,11 +376,12 @@ export function siteState(kind: SiteKind, row: SiteRow, pending: boolean): { lab
   if (row.status === 'revoked') return { label: '已撤回', tone: 'off' };
   return pending ? { label: '待完成控制權驗證', tone: 'wait' } : { label: '驗證申請已過期', tone: 'off' };
 }
-/** The controls a record still has a use for: never claiming a verified or pending claim, or recommending twice. */
+/** The controls a record still has a use for: never claiming a verified or pending claim. */
 export function offersOf(kind: SiteKind, row: SiteRow, pending: boolean): Mode[] {
   const modes: Mode[] = [];
   if (kind !== 'claims' || (row.status !== 'verified' && !pending)) modes.push('claim');
-  if (kind !== 'recommendations') modes.push('recommend');
+  // On an active recommendation this edits its reason.
+  modes.push('recommend');
   return modes;
 }
 
@@ -365,6 +389,15 @@ function SiteCard({ kind, row, onChange }: { kind: SiteKind; row: SiteRow; onCha
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
+  // Withdrawing swaps its button for a question: focus follows, and returns on cancel.
+  const withdraw = useRef<HTMLButtonElement>(null);
+  const confirm = useRef<HTMLButtonElement>(null);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (confirming) confirm.current?.focus();
+    else if (asked.current) withdraw.current?.focus();
+    asked.current = confirming;
+  }, [confirming]);
   const challenge = challengeOf(row, Date.now());
   const state = siteState(kind, row, Boolean(challenge));
   const noun = kind === 'claims' ? '認領' : '推薦';
@@ -429,9 +462,10 @@ function SiteCard({ kind, row, onChange }: { kind: SiteKind; row: SiteRow; onCha
           initialChallenge={challenge}
           offer={offersOf(kind, row, Boolean(challenge))}
           embedded
+          recommended={kind === 'recommendations' && row.status === 'active' ? (row.reason ?? '') : undefined}
         >
           {kind !== 'requests' && !confirming && (
-            <button type="button" className={button} disabled={busy} onClick={() => setConfirming(true)}>
+            <button ref={withdraw} type="button" className={button} disabled={busy} onClick={() => setConfirming(true)}>
               撤回{noun}
             </button>
           )}
@@ -439,9 +473,13 @@ function SiteCard({ kind, row, onChange }: { kind: SiteKind; row: SiteRow; onCha
       )}
       {confirming && (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-red-300 bg-red-50 p-3 dark:border-red-900/70 dark:bg-red-950/40">
-          <p className="min-w-0 flex-1 basis-60 leading-6">確定撤回這筆{noun}？網站不會因此撤下。</p>
+          <p id={`withdraw-${kind}-${row.id}`} className="min-w-0 flex-1 basis-60 leading-6">
+            確定撤回這筆{noun}？網站不會因此撤下。
+          </p>
           <button
+            ref={confirm}
             type="button"
+            aria-describedby={`withdraw-${kind}-${row.id}`}
             className="inline-flex min-h-10 items-center rounded-full bg-red-700 px-4 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-50"
             disabled={busy}
             onClick={revoke}

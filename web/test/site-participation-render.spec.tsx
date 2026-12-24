@@ -53,7 +53,7 @@ test('a record offers only what it can still use', () => {
   expect(offersOf('claims', row({}), true)).toEqual(['recommend']);
   // An expired claim must be able to start over.
   expect(offersOf('claims', row({}), false)).toEqual(['claim', 'recommend']);
-  expect(offersOf('recommendations', row({ status: 'active' }), false)).toEqual(['claim']);
+  expect(offersOf('recommendations', row({ status: 'active' }), false)).toEqual(['claim', 'recommend']); // edits the reason
   expect(offersOf('requests', row({}), false)).toEqual(['claim', 'recommend']);
 });
 test('a claim keeps its steps only while its code is valid', () => {

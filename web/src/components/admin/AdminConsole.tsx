@@ -46,6 +46,8 @@ export default function AdminConsole({ section }: { section: AdminSection }) {
   const [authError, setAuthError] = useState('');
   const [loginNeeded, setLoginNeeded] = useState(false);
   const [forbidden, setForbidden] = useState(false);
+  /** The page's own token expired (signed in again elsewhere): the account is fine, a new session is enough. */
+  const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
@@ -58,6 +60,7 @@ export default function AdminConsole({ section }: { section: AdminSection }) {
     setAuthError('');
     setLoginNeeded(false);
     setForbidden(false);
+    setStale(false);
     try {
       const session = await adminGet<{ csrfToken: string }>('/api/admin/session');
       if (typeof session.csrfToken !== 'string' || !session.csrfToken) throw Error('管理工作階段無法建立。');
@@ -65,7 +68,7 @@ export default function AdminConsole({ section }: { section: AdminSection }) {
     } catch (e) {
       setAuthError(e instanceof Error ? e.message : '管理入口暫時無法讀取。');
       setLoginNeeded(e instanceof AdminApiError && e.status === 401);
-      setForbidden(e instanceof AdminApiError && e.status === 403);
+      setForbidden(e instanceof AdminApiError && e.status === 403 && e.code !== 'csrf_required');
     } finally {
       setLoading(false);
     }
@@ -93,7 +96,8 @@ export default function AdminConsole({ section }: { section: AdminSection }) {
         setCsrf('');
         setAuthError(text);
         setLoginNeeded(e.status === 401);
-        setForbidden(e.status === 403);
+        setForbidden(e.status === 403 && e.code !== 'csrf_required');
+        setStale(e.code === 'csrf_required');
       }
       throw e;
     } finally {
@@ -114,7 +118,15 @@ export default function AdminConsole({ section }: { section: AdminSection }) {
         <StateNotice
           tone={loginNeeded ? 'notice' : 'error'}
           role="alert"
-          title={loginNeeded ? '需要登入管理員帳號' : forbidden ? '這個帳號不能使用管理後台' : '管理後台暫時無法使用'}
+          title={
+            loginNeeded
+              ? '需要登入管理員帳號'
+              : forbidden
+                ? '這個帳號不能使用管理後台'
+                : stale
+                  ? '這一頁的驗證資訊已過期'
+                  : '管理後台暫時無法使用'
+          }
           extra={
             <div className="flex flex-wrap gap-2 pt-1">
               {loginNeeded ? (

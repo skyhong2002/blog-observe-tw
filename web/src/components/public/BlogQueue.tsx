@@ -141,6 +141,7 @@ export function BlogQueueView({
   submit?: React.ReactNode;
 }) {
   const filters = queue?.filters ?? { q: '', state: '', source: '', page: 1, sort: 'added', dir: 'desc' };
+  const narrowed = Boolean(filters.state || filters.source);
   const reasons = Boolean(queue?.items.some((item) => candidateReasonText(item.reason)));
   const href = (patch: Record<string, string | null>) => {
     // The default order (newest added first) stays out of the link.
@@ -383,13 +384,20 @@ export function BlogQueueView({
         </>
       ) : (
         <StateNotice
-          title={filters.q ? `待查清單裡沒有「${filters.q}」` : '沒有符合條件的網站'}
+          title={filters.q ? (narrowed ? `這些篩選裡沒有「${filters.q}」` : `待查清單裡沒有「${filters.q}」`) : '沒有符合條件的網站'}
           actions={[
-            ...(filters.q ? [{ href: `/blogs/?q=${encodeURIComponent(filters.q)}`, label: '到部落格目錄搜尋', primary: true }] : []),
+            ...(filters.q ? [{ href: `/blogs/?q=${encodeURIComponent(filters.q)}`, label: '到部落格目錄搜尋', primary: !narrowed }] : []),
+            ...(filters.q && narrowed
+              ? [{ href: href({ state: null, source: null, page: null }), label: '保留搜尋，取消篩選', primary: true }]
+              : []),
             { href: '/queue/', label: '清除搜尋與篩選', primary: !filters.q },
           ]}
         >
-          {filters.q ? '它可能已經收錄，或還沒有人推薦。也可以在上面輸入完整網址新增。' : '放寬或移除篩選條件，就能看到更多網站。'}
+          {filters.q && narrowed
+            ? '它可能在清單的其他狀態或來源裡。'
+            : filters.q
+              ? '它可能已經收錄，或還沒有人推薦。也可以在上面輸入完整網址新增。'
+              : '放寬或移除篩選條件，就能看到更多網站。'}
         </StateNotice>
       )}
     </div>

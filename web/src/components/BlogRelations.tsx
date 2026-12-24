@@ -299,7 +299,8 @@ function TextSimilarityBlock({ view }: { view: NonNullable<ReturnType<typeof sim
 /** The section's frame: the heading, its period and the link to the site-wide map. */
 function Section({ children, days }: { children: React.ReactNode; days?: number }) {
   return (
-    <section id="relations" className="space-y-4">
+    // The bottom gap keeps the last card off the word cloud's heading, and goes with the section when it is left out.
+    <section id="relations" className="mb-8 space-y-4">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-lg font-semibold">
           引用與交流

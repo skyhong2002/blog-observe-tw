@@ -103,8 +103,7 @@ export default function SourceProfile({
           { href: '#source', label: '來源資料' },
         ]}
       />
-      {/* The relations end in a card; without a gap the word cloud's heading touched it. */}
-      {beforeContent && <div className="mb-8">{beforeContent}</div>}
+      {beforeContent}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-6">
         <MediaSidebar label="部落格資料、內文來源、流量與作者">
           <section id="source" className="rounded-lg border border-zinc-200 p-3 text-xs dark:border-zinc-800">

@@ -48,9 +48,40 @@ await flow('my sites: 撤回 asks first and can be cancelled', 'in', '/my/sites/
   const card = page.locator('article', { hasText: 'my-notebook.example' });
   await button(card, '撤回認領').click();
   await button(card, '確認撤回認領').waitFor();
+  assert.ok(await button(card, '確認撤回認領').evaluate((e) => e === document.activeElement), 'focus follows the question');
   await button(card, '取消').click();
   await button(card, '撤回認領').waitFor();
+  assert.ok(await button(card, '撤回認領').evaluate((e) => e === document.activeElement), 'focus returns');
   assert.equal(await button(card, '確認撤回認領').count(), 0);
+});
+await flow('my sites: a recommendation keeps its reason and can change it', 'in', '/my/sites/', async (page) => {
+  const card = page.locator('article', { hasText: '已具名推薦' });
+  await button(card, '修改推薦理由').click();
+  assert.match(await card.getByRole('textbox').inputValue(), /長期閱讀/);
+  await card.getByRole('checkbox').check();
+  assert.ok(await button(card, '更新推薦理由').isEnabled());
+  await card.getByRole('textbox').fill('');
+  assert.ok(await button(card, '更新推薦理由').isDisabled());
+});
+await flow('admin: a failed reload takes the action bar with the list', 'admin', '/admin/', async (page) => {
+  await page.getByRole('checkbox').nth(1).check();
+  const bar = page.getByRole('region', { name: '處理勾選的候選' });
+  await bar.waitFor();
+  await as('admin', 'error');
+  await button(page, '已核准').click();
+  await page.getByText('候選清單暫時無法載入').waitFor();
+  await as('admin');
+  await button(page, '待判定').click();
+  await page.getByText('candidate-01.example').first().waitFor();
+  assert.equal(await bar.count(), 0);
+});
+await flow('filters: the choice in force is in view, and an empty search names the filter', 'out', '/queue/?source=blogroll&q=slow', async (page) => {
+  await page.getByText('這些篩選裡沒有「slow」').waitFor();
+  const chip = page.getByRole('navigation', { name: '來源' }).locator('[aria-current]');
+  const box = await chip.boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= page.viewportSize().width, 'current chip is off-screen');
+  await page.getByRole('link', { name: '保留搜尋，取消篩選' }).click();
+  await page.waitForURL((url) => !url.search.includes('source') && url.search.includes('q=slow'));
 });
 await flow('admin: tick, give a reason, approve; the result stays on the page', 'admin', '/admin/', async (page) => {
   await page.getByRole('checkbox').nth(1).check();

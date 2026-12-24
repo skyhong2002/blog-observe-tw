@@ -165,6 +165,8 @@ export default function Candidates({ run, busy }: { run: RunAction; busy: boolea
       setSelected([]);
     } catch (e) {
       setData(null);
+      // Rows that are no longer on screen must not stay actionable.
+      setSelected([]);
       setError(e instanceof Error ? e.message : '候選載入失敗。');
     } finally {
       setLoading(false);
@@ -333,9 +335,12 @@ export default function Candidates({ run, busy }: { run: RunAction; busy: boolea
                             {/* Phones: the hidden columns' facts, so nothing needs a sideways scroll. */}
                             <p className="whitespace-normal text-xs leading-5 text-zinc-600 sm:hidden dark:text-zinc-400">
                               {SOURCES[c.sourceType] ?? c.sourceType} · <RelativeTime value={c.discoveredAt} />
-                              {robots.tone === 'warn' || robots.tone === 'bad' ? (
-                                <span className={`block ${robotsTone[robots.tone]}`}>robots.txt {robots.label}</span>
+                              {from ? (
+                                <a href={from} target="_blank" rel="noopener noreferrer" className="block break-all underline">
+                                  {c.sourceUrl?.replace(/^https?:\/\/(www\.)?/, '')}
+                                </a>
                               ) : null}
+                              <span className={`block ${robotsTone[robots.tone]}`}>robots.txt {robots.label}</span>
                             </p>
                           </div>
                         </div>
@@ -386,7 +391,7 @@ export default function Candidates({ run, busy }: { run: RunAction; busy: boolea
           </table>
         </TableScroller>
       )}
-      {pending && selected.length ? (
+      {pending && data && selected.length ? (
         // Appears with the first tick and stays in view while more rows are ticked; before that it only covered the list.
         <section
           aria-label="處理勾選的候選"

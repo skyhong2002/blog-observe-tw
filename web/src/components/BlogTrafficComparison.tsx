@@ -352,7 +352,7 @@ export default function BlogTrafficComparison({ data, initial }: { data: Traffic
                         title={`${blog.name} · ${blog.domain}`}
                       >
                         <BlogIcon media={blog.slug} title={blog.name} size={20} />
-                        <span className="flex min-w-0 items-baseline gap-2">
+                        <span className="flex min-w-0 items-baseline gap-2 max-sm:flex-col max-sm:gap-0">
                           <span className={`${table.leadText} font-medium text-brand-700 sm:max-w-60 dark:text-brand-400`}>
                             {blog.name}
                           </span>

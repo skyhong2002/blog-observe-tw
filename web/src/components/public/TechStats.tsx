@@ -347,8 +347,22 @@ export default function TechStatsView({
               讀取部落格首頁後，辨識到的技術會列在這裡。
             </StateNotice>
           ) : (
-            <StateNotice title="沒有符合條件的部落格" actions={[{ href: '/tech/', label: '清除搜尋與篩選', primary: true }]}>
-              試試較短的名稱或網址，或移除技術與狀態篩選。
+            <StateNotice
+              title={filters.cursor ? '這一頁沒有部落格了' : '沒有符合條件的部落格'}
+              actions={[
+                ...(filters.cursor
+                  ? [
+                      {
+                        href: techHref({ q: filters.q, technology: filters.technology, status: activeStatus ?? undefined }),
+                        label: '回到第一頁',
+                        primary: true,
+                      },
+                    ]
+                  : []),
+                { href: '/tech/', label: '清除搜尋與篩選', primary: !filters.cursor },
+              ]}
+            >
+              {filters.cursor ? '清單可能已經變短，從第一頁重新看就行。' : '試試較短的名稱或網址，或移除技術與狀態篩選。'}
             </StateNotice>
           )
         ) : ready ? (

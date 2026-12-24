@@ -3,6 +3,7 @@
 // narrowed by filter rows that each count what the other filters leave.
 import { useEffect, useState } from 'react';
 import BlogIcon from '@/components/BlogIcon';
+import { chipRowClass } from '@/components/ChipRow';
 import { filterChipClass } from '@/components/FilterChips';
 import Link from '@/components/NoPrefetchLink';
 import SortIndicator from '@/components/SortIndicator';
@@ -88,7 +89,7 @@ function Chips({
 }) {
   return (
     // Phones: one row that scrolls sideways, so the table starts on the first screen.
-    <fieldset className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm max-sm:-mx-4 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-4 max-sm:[&>*]:shrink-0">
+    <fieldset className={`flex min-w-0 flex-wrap items-center gap-1.5 text-sm ${chipRowClass}`}>
       <legend className="sr-only">{label}</legend>
       <button type="button" aria-pressed={!value} className={filterChipClass(!value)} onClick={() => onChange(null)}>
         {all}
