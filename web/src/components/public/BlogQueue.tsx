@@ -7,6 +7,11 @@ import FilterChips from '@/components/FilterChips';
 import MediaTabs from '@/components/MediaTabs';
 import MethodLink from '@/components/MethodLink';
 import Link from '@/components/NoPrefetchLink';
+import PendingRows from '@/components/PendingRows';
+import ReloadButton from '@/components/public/ReloadButton';
+import RelativeTime from '@/components/RelativeTime';
+import { SearchIcon, searchFrame, searchInput } from '@/components/SearchBox';
+import StateNotice from '@/components/StateNotice';
 import TableScroller from '@/components/TableScroller';
 import { taipei } from '@/lib/api';
 import { CANDIDATE_SOURCES, candidateReasonText } from '@/lib/candidate-reasons';
@@ -54,12 +59,13 @@ const tone: Record<QueueState, string> = {
   rejected: 'text-zinc-500',
 };
 
-function SearchBox({ q, onSearch }: { q: string; onSearch: (q: string) => void }) {
+/** The site-wide search frame (SearchBox.tsx), answered in place instead of by a page load. */
+function QueueSearch({ q, onSearch }: { q: string; onSearch: (q: string) => void }) {
   const [text, setText] = useState(q);
   useEffect(() => setText(q), [q]);
   return (
     <form
-      className="w-full sm:w-80"
+      className={`w-full sm:w-80 ${searchFrame}`}
       onSubmit={(event) => {
         event.preventDefault();
         onSearch(text.trim());
@@ -74,13 +80,45 @@ function SearchBox({ q, onSearch }: { q: string; onSearch: (q: string) => void }
         value={text}
         autoComplete="off"
         enterKeyHint="search"
-        placeholder="搜尋網址"
+        placeholder="搜尋清單裡的網址"
         onChange={(event) => setText(event.target.value)}
-        className="min-h-9 w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-base sm:text-sm dark:border-zinc-700 dark:bg-zinc-900"
+        className={searchInput}
       />
+      <button
+        type="submit"
+        aria-label="搜尋"
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-zinc-600 hover:text-brand-700 focus-visible:outline-brand-600 dark:text-zinc-400 dark:hover:text-brand-400"
+      >
+        <SearchIcon />
+      </button>
     </form>
   );
 }
+
+function StateText({ item }: { item: QueueItem }) {
+  return (
+    <>
+      {item.state === 'listed' && item.slug ? (
+        <Link href={blogHref(item.slug)} className="hover:underline">
+          已收錄 →
+        </Link>
+      ) : (
+        QUEUE_STATE_LABELS[item.state]
+      )}
+      {item.state === 'listed' && item.contentStatus && (
+        <span className="block text-xs text-zinc-500 dark:text-zinc-400">
+          {item.contentStatus === 'ready'
+            ? `${item.contentPosts} 篇文章`
+            : item.contentStatus === 'failed'
+              ? '文章抓取待修復'
+              : '文章待抓取'}
+        </span>
+      )}
+    </>
+  );
+}
+/** The blog's own name when it says more than the address does. */
+const ownName = (item: QueueItem) => (item.name && item.name !== item.url && site(item.name) !== site(item.url) ? item.name : null);
 
 export function BlogQueueView({
   queue,
@@ -159,6 +197,7 @@ export function BlogQueueView({
           <FilterChips
             label="狀態"
             showLabel
+            scroll
             items={[
               { href: href({ state: null }), label: '全部', current: !filters.state },
               ...(Object.keys(QUEUE_STATE_LABELS) as QueueState[]).map((state) => ({
@@ -171,6 +210,7 @@ export function BlogQueueView({
           <FilterChips
             label="來源"
             showLabel
+            scroll
             items={[
               { href: href({ source: null }), label: '全部', current: !filters.source },
               ...Object.entries(CANDIDATE_SOURCES).map(([source, label]) => ({
@@ -182,82 +222,118 @@ export function BlogQueueView({
           />
         </div>
       )}
-      <SearchBox q={filters.q} onSearch={onSearch} />
+      <QueueSearch q={filters.q} onSearch={onSearch} />
       {status === 'error' ? (
-        <p role="status" className="rounded-xl border border-zinc-300 p-6 text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
-          待查清單暫時無法載入，請稍後再試。
-        </p>
+        <StateNotice tone="error" title="待查清單暫時無法載入" extra={<ReloadButton />}>
+          伺服器這次沒有回應。重新載入通常就能解決；上面仍可以檢查與新增部落格。
+        </StateNotice>
       ) : !queue ? (
-        <p aria-busy="true" className="py-8 text-sm text-zinc-500">
-          正在載入待查清單…
-        </p>
+        <div className="space-y-3">
+          <p role="status" aria-busy="true" className="text-sm text-zinc-600 dark:text-zinc-400">
+            正在載入待查清單…
+          </p>
+          <PendingRows />
+        </div>
       ) : queue.items.length ? (
         <>
           {/* 說明 only when a row on this page has one; an unchecked site leaves 最近檢查 blank. */}
-          <TableScroller card label="待查清單表格，可左右捲動">
-            <table aria-busy={status === 'pending'} className={`w-full min-w-[52rem] text-sm ${status === 'pending' ? 'opacity-60' : ''}`}>
-              <thead className="bg-zinc-50 text-left text-xs text-zinc-600 dark:bg-zinc-950 dark:text-zinc-400">
-                <tr>
-                  <Th col="site" label="網站" lead />
-                  <Th col="state" label="狀態" />
-                  {reasons && <Th label="說明" />}
-                  <Th col="source" label="來源" />
-                  <Th col="checked" label="最近檢查" />
-                  <Th col="added" label="加入" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-                {queue.items.map((item) => (
-                  <tr key={`${item.url} ${item.source}`} className={`${table.row} [&>td]:align-baseline`}>
-                    <td className={table.lead}>
-                      <div className={table.leadBox}>
-                        <a
-                          href={item.url}
-                          rel="nofollow noopener noreferrer"
-                          target="_blank"
-                          className={`${table.leadText} block font-medium sm:max-w-72 hover:underline`}
-                          title={item.url}
-                        >
-                          {site(item.url)}
-                        </a>
-                        {item.name && item.name !== item.url && site(item.name) !== site(item.url) && (
-                          <span className={`${table.leadExtra} ${table.leadText} block text-xs text-zinc-500 sm:max-w-72`}>
-                            {item.name}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className={`${table.cell} whitespace-nowrap ${tone[item.state]}`}>
-                      {item.state === 'listed' && item.slug ? (
-                        <Link href={blogHref(item.slug)} className="hover:underline">
-                          已收錄 →
-                        </Link>
-                      ) : (
-                        QUEUE_STATE_LABELS[item.state]
-                      )}
-                      {item.state === 'listed' && item.contentStatus && (
-                        <span className="block text-xs text-zinc-500">
-                          {item.contentStatus === 'ready'
-                            ? `${item.contentPosts} 篇文章`
-                            : item.contentStatus === 'failed'
-                              ? '文章抓取待修復'
-                              : '文章待抓取'}
-                        </span>
-                      )}
-                    </td>
-                    {reasons && (
-                      <td className={`${table.cell} text-xs text-zinc-600 dark:text-zinc-400`}>{candidateReasonText(item.reason)}</td>
-                    )}
-                    <td className={`${table.cell} whitespace-nowrap text-xs`}>{CANDIDATE_SOURCES[item.source] ?? item.source}</td>
-                    <td className={`${table.cell} whitespace-nowrap text-xs tabular-nums text-zinc-500`}>
-                      {item.checkedAt ? taipei(item.checkedAt) : ''}
-                    </td>
-                    <td className={`${table.cell} whitespace-nowrap text-xs tabular-nums text-zinc-500`}>{taipei(item.addedAt)}</td>
+          {/* Phones: one card per site with its state and reason in view, instead of a table that scrolls sideways. */}
+          <ul
+            data-list="queue"
+            aria-busy={status === 'pending'}
+            className={`divide-y divide-zinc-200 rounded-xl border border-zinc-300 bg-white sm:hidden dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 ${status === 'pending' ? 'opacity-60' : ''}`}
+          >
+            {queue.items.map((item) => (
+              <li key={`${item.url} ${item.source}`} className="space-y-0.5 px-3 py-2.5 text-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <a
+                    href={item.url}
+                    rel="nofollow noopener noreferrer"
+                    target="_blank"
+                    className="min-w-0 break-all text-[15px] font-medium leading-6 hover:underline"
+                  >
+                    {site(item.url)}
+                  </a>
+                  <span className={`shrink-0 text-right leading-6 ${tone[item.state]}`}>
+                    <StateText item={item} />
+                  </span>
+                </div>
+                {ownName(item) && <p className="truncate text-[13px] text-zinc-600 dark:text-zinc-400">{ownName(item)}</p>}
+                {candidateReasonText(item.reason) && (
+                  <p className="text-[13px] text-zinc-700 dark:text-zinc-300">{candidateReasonText(item.reason)}</p>
+                )}
+                <p className="flex flex-wrap gap-x-2 text-[13px] text-zinc-600 dark:text-zinc-400">
+                  <span>{CANDIDATE_SOURCES[item.source] ?? item.source}</span>
+                  {item.addedAt && (
+                    <span>
+                      <RelativeTime value={item.addedAt} />
+                      加入
+                    </span>
+                  )}
+                  {item.checkedAt && (
+                    <span>
+                      <RelativeTime value={item.checkedAt} />
+                      檢查
+                    </span>
+                  )}
+                </p>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden sm:block">
+            <TableScroller card label="待查清單表格，可左右捲動">
+              <table
+                aria-busy={status === 'pending'}
+                className={`w-full min-w-[52rem] text-sm ${status === 'pending' ? 'opacity-60' : ''}`}
+              >
+                <thead className="bg-zinc-50 text-left text-xs text-zinc-600 dark:bg-zinc-950 dark:text-zinc-400">
+                  <tr>
+                    <Th col="site" label="網站" lead />
+                    <Th col="state" label="狀態" />
+                    {reasons && <Th label="說明" />}
+                    <Th col="source" label="來源" />
+                    <Th col="checked" label="最近檢查" />
+                    <Th col="added" label="加入" />
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableScroller>
+                </thead>
+                <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                  {queue.items.map((item) => (
+                    <tr key={`${item.url} ${item.source}`} className={`${table.row} [&>td]:align-baseline`}>
+                      <td className={table.lead}>
+                        <div className={table.leadBox}>
+                          <a
+                            href={item.url}
+                            rel="nofollow noopener noreferrer"
+                            target="_blank"
+                            className={`${table.leadText} block font-medium sm:max-w-72 hover:underline`}
+                            title={item.url}
+                          >
+                            {site(item.url)}
+                          </a>
+                          {ownName(item) && (
+                            <span className={`${table.leadExtra} ${table.leadText} block text-xs text-zinc-500 sm:max-w-72`}>
+                              {ownName(item)}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className={`${table.cell} whitespace-nowrap ${tone[item.state]}`}>
+                        <StateText item={item} />
+                      </td>
+                      {reasons && (
+                        <td className={`${table.cell} text-xs text-zinc-600 dark:text-zinc-400`}>{candidateReasonText(item.reason)}</td>
+                      )}
+                      <td className={`${table.cell} whitespace-nowrap text-xs`}>{CANDIDATE_SOURCES[item.source] ?? item.source}</td>
+                      <td className={`${table.cell} whitespace-nowrap text-xs tabular-nums text-zinc-500`}>
+                        {item.checkedAt ? taipei(item.checkedAt) : ''}
+                      </td>
+                      <td className={`${table.cell} whitespace-nowrap text-xs tabular-nums text-zinc-500`}>{taipei(item.addedAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroller>
+          </div>
           {queue.pagination.pages > 1 && (
             <nav aria-label="待查清單分頁" className="flex justify-between text-sm">
               {queue.pagination.page > 1 ? (
@@ -281,17 +357,15 @@ export function BlogQueueView({
           )}
         </>
       ) : (
-        <p className="py-8 text-sm text-zinc-500">
-          {filters.q ? `待查清單裡沒有「${filters.q}」。` : '沒有符合條件的網站。'}
-          {filters.q && (
-            <>
-              {' '}
-              <Link className="text-brand-700 hover:underline dark:text-brand-400" href={`/blogs/?q=${encodeURIComponent(filters.q)}`}>
-                到部落格目錄搜尋或新增 →
-              </Link>
-            </>
-          )}
-        </p>
+        <StateNotice
+          title={filters.q ? `待查清單裡沒有「${filters.q}」` : '沒有符合條件的網站'}
+          actions={[
+            ...(filters.q ? [{ href: `/blogs/?q=${encodeURIComponent(filters.q)}`, label: '到部落格目錄搜尋', primary: true }] : []),
+            { href: '/queue/', label: '清除搜尋與篩選', primary: !filters.q },
+          ]}
+        >
+          {filters.q ? '它可能已經收錄，或還沒有人推薦。也可以在上面輸入完整網址新增。' : '放寬或移除篩選條件，就能看到更多網站。'}
+        </StateNotice>
       )}
     </div>
   );

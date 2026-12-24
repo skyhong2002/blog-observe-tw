@@ -153,7 +153,7 @@ function SearchBox({ q }: { q: string }) {
             go('');
             input.current?.focus();
           }}
-          className="absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 items-center justify-center rounded text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
+          className="absolute top-1/2 right-0 flex size-10 -translate-y-1/2 items-center justify-center rounded text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
         >
           ×
         </button>

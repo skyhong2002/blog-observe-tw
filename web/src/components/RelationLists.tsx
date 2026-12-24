@@ -27,35 +27,34 @@ export default function RelationLists({
             const n = index.get(incoming ? e.sourceBlogId : e.targetBlogId);
             const path = n?.canonicalPath ?? (incoming ? e.sourceBlogCanonicalPath : e.targetBlogCanonicalPath);
             return (
-              <li key={`${e.sourceBlogId}:${e.targetBlogId}`} className="flex items-center justify-between gap-3 py-3 text-sm">
-                <Link
-                  className="flex min-w-0 items-center gap-2 text-brand-700 hover:underline dark:text-brand-400"
-                  {...blogLink(n?.slug ?? '', path)}
-                  title={n?.name ?? '部落格'}
-                >
-                  <BlogIcon media={n?.slug ?? ''} iconUrl={n?.iconUrl} title={n?.name ?? '部落格'} size={18} />
-                  <span className="min-w-0 truncate">{n?.name ?? '部落格'}</span>
-                </Link>
-                <span
-                  className="shrink-0 text-right tabular-nums"
+              // Two lines a row: the blog and its article count, then how it was counted, so a long list stays short.
+              <li key={`${e.sourceBlogId}:${e.targetBlogId}`} className="py-2.5 text-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <Link
+                    className="flex min-h-7 min-w-0 items-center gap-2 text-brand-700 hover:underline dark:text-brand-400"
+                    {...blogLink(n?.slug ?? '', path)}
+                    title={n?.name ?? '部落格'}
+                  >
+                    <BlogIcon media={n?.slug ?? ''} iconUrl={n?.iconUrl} title={n?.name ?? '部落格'} size={18} />
+                    <span className="min-w-0 truncate">{n?.name ?? '部落格'}</span>
+                  </Link>
+                  <span className="shrink-0 whitespace-nowrap font-medium tabular-nums">{e.count} 篇</span>
+                </div>
+                <p
+                  className="flex flex-wrap gap-x-2.5 pl-[26px] text-xs tabular-nums leading-5 text-zinc-600 dark:text-zinc-400"
                   title={`首次：${taipei(e.firstMentionAt)}；最近：${taipei(e.lastMentionAt)}。${shareExplanation}`}
                 >
-                  <span className="whitespace-nowrap">{e.count} 篇</span>
-                  <small className="block whitespace-nowrap text-xs text-zinc-500">
+                  <span className="whitespace-nowrap">
                     {shareLabel} {sharePercent(e.share)}
-                  </small>
+                  </span>
                   {e.lastMentionAt ? (
-                    <small className="block whitespace-nowrap text-xs text-zinc-500">
+                    <span className="whitespace-nowrap">
                       最近 <RelativeTime value={e.lastMentionAt} />
-                    </small>
+                    </span>
                   ) : null}
                   {/* Each direction keeps its own article dates; years apart is still "both ways", never a same-time exchange. */}
-                  {e.mutual ? (
-                    <small className="block text-xs text-zinc-500" title="兩個方向各有提及的文章，日期各自不同，不代表同時期互相回應。">
-                      對方也曾提及
-                    </small>
-                  ) : null}
-                </span>
+                  {e.mutual ? <span title="兩個方向各有提及的文章，日期各自不同，不代表同時期互相回應。">對方也曾提及</span> : null}
+                </p>
               </li>
             );
           })}

@@ -3,10 +3,11 @@
 import { Fragment, useEffect, useState } from 'react';
 import Avatar from '@/components/Avatar';
 import SortIndicator from '@/components/SortIndicator';
+import StateNotice from '@/components/StateNotice';
 import TableScroller from '@/components/TableScroller';
 import { adminGet } from '@/lib/admin-client';
 import { table } from '@/lib/table-styles';
-import { button } from './shared';
+import { LoadFailed, Loading } from './shared';
 
 // GET /api/admin/accounts (app/src/admin/accounts.ts).
 type Group = 'use' | 'contribute' | 'admin';
@@ -56,18 +57,9 @@ export default function Accounts() {
       .catch((e) => setError(e instanceof Error ? e.message : '帳號無法載入。'));
   };
   useEffect(load, []);
-  if (error)
-    return (
-      <div className="space-y-3">
-        <p role="alert" className="text-red-700 dark:text-red-400">
-          {error}
-        </p>
-        <button type="button" className={button} onClick={load}>
-          重新載入
-        </button>
-      </div>
-    );
-  if (!data) return <p role="status">載入帳號中…</p>;
+  if (error) return <LoadFailed title="帳號暫時無法載入" reason={error} onRetry={load} />;
+  if (!data) return <Loading>載入帳號中…</Loading>;
+  if (!data.accounts.length) return <StateNotice title="還沒有帳號">有人用 Google 登入後，帳號會列在這裡。</StateNotice>;
 
   const { metrics, accounts } = data;
   const of = (group: Group) => metrics.filter((m) => m.group === group);
@@ -111,7 +103,7 @@ export default function Accounts() {
       <button
         type="button"
         onClick={() => sortBy(key)}
-        className={`inline-flex items-center gap-0.5 whitespace-nowrap hover:text-brand-700 dark:hover:text-brand-400 ${sort === key ? 'text-zinc-900 dark:text-zinc-100' : ''}`}
+        className={`inline-flex min-h-10 items-center gap-0.5 whitespace-nowrap sm:min-h-0 hover:text-brand-700 dark:hover:text-brand-400 ${sort === key ? 'text-zinc-900 dark:text-zinc-100' : ''}`}
       >
         {label}
         <SortIndicator active={sort === key} descending={descending} />

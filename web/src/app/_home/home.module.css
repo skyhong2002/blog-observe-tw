@@ -370,8 +370,10 @@ a.recentPost:hover { color: var(--accent); }
 .mentionMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 13px; line-height: 20px; color: var(--muted); margin-bottom: 4px; }
 .mentionSource { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); }
 .mentionTargets { display: grid; gap: 10px; margin-top: 10px; }
-.mentionTo { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 20px; color: var(--muted); }
-.mentionChip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 6px; border: 1px solid var(--line); border-radius: 999px; line-height: 1; color: var(--ink); }
+.mentionTo { display: flex; min-width: 0; align-items: center; gap: 6px; font-size: 13px; line-height: 20px; color: var(--muted); }
+.mentionChip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; height: 26px; padding: 0 10px 0 6px; border: 1px solid var(--line); border-radius: 999px; line-height: 1; color: var(--ink); }
+/* One line in the pill: a long blog name ends in … instead of wrapping out of its border. */
+.mentionChipName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 20px; }
 .mentionChip:hover { border-color: var(--accent); }
 .mentionQuote { margin: 4px 0 0 18px; font-size: 13px; line-height: 1.6; color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .mentionQuote a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 55%, transparent); text-decoration-thickness: 1px; text-underline-offset: 3px; }

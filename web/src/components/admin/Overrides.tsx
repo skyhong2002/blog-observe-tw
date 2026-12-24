@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import BlogIcon from '@/components/BlogIcon';
+import { filterChipClass } from '@/components/FilterChips';
 import { adminGet, manualOverride } from '@/lib/admin-client';
 import { blogHref } from '@/lib/page-links';
 import { button, input, primary, type RunAction } from './shared';
@@ -244,7 +245,7 @@ export default function Overrides({ run, busy }: { run: RunAction; busy: boolean
                   <button
                     key={t.slug}
                     type="button"
-                    className="rounded-full bg-zinc-100 px-3 py-1 text-sm hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700"
+                    className={`${filterChipClass(tag === t.label)} text-sm`}
                     disabled={busy}
                     onClick={() => setTag(t.label)}
                   >
@@ -254,7 +255,7 @@ export default function Overrides({ run, busy }: { run: RunAction; busy: boolean
                 {existingTags.length > 30 ? (
                   <button
                     type="button"
-                    className="px-2 py-1 text-sm text-brand-700 hover:underline dark:text-brand-400"
+                    className="min-h-10 px-2 text-sm text-brand-700 hover:underline sm:min-h-8 dark:text-brand-400"
                     onClick={() => setAllTags(!allTags)}
                   >
                     {allTags ? '收起' : `顯示全部 ${existingTags.length} 個`}
