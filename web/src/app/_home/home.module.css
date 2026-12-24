@@ -369,7 +369,7 @@ a.recentPost:hover { color: var(--accent); }
    link (two lines). Every row is a single-height flex line so icons, names, dots and dates share a centre. */
 .mentionMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 13px; line-height: 20px; color: var(--muted); margin-bottom: 4px; }
 .mentionSource { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); }
-.mentionTargets { display: grid; gap: 10px; margin-top: 10px; }
+.mentionTargets { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 10px; }
 .mentionTo { display: flex; min-width: 0; align-items: center; gap: 6px; font-size: 13px; line-height: 20px; color: var(--muted); }
 .mentionChip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; height: 26px; padding: 0 10px 0 6px; border: 1px solid var(--line); border-radius: 999px; line-height: 1; color: var(--ink); }
 /* One line in the pill: a long blog name ends in … instead of wrapping out of its border. */

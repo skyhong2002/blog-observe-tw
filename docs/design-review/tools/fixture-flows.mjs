@@ -64,7 +64,7 @@ await flow('admin: tick, give a reason, approve; the result stays on the page', 
 });
 await flow('admin: evidence opens under its row; search without a match can be cleared', 'admin', '/admin/', async (page) => {
   await button(page, '查看').first().click();
-  await page.getByText('發現路徑').waitFor();
+  await page.getByText('發現路徑', { exact: true }).waitFor();
   await page.getByPlaceholder('搜尋名稱或網址').fill('zzqxv');
   await page.getByPlaceholder('搜尋名稱或網址').press('Enter');
   await page.getByText('沒有符合「zzqxv」的候選').waitFor();
@@ -92,7 +92,7 @@ await flow('blog page: the rest of a long citation list opens in place', 'out', 
 await flow('directory: tag and source filters combine', 'out', '/blogs/', async (page) => {
   await page.getByRole('navigation', { name: '標籤' }).getByRole('link', { name: /^技術/ }).click();
   await page.waitForURL(/genre=tech/);
-  await page.getByText('更多篩選：經營者、收錄來源').click();
+  await page.locator('main summary', { hasText: '更多篩選' }).click();
   await page.getByRole('navigation', { name: '經營者' }).getByRole('link', { name: /^個人/ }).click();
   await page.waitForURL(/kind=personal/);
   assert.match(page.url(), /genre=tech/);
@@ -100,6 +100,17 @@ await flow('directory: tag and source filters combine', 'out', '/blogs/', async 
 });
 await flow('topic: long names stay on one line without widening the page', 'out', '/topics/AI/', async (page) => {
   await page.getByText('相關文章').waitFor();
+});
+await flow('home and citations: no card is wider than its list, so nothing is cut off', 'out', '/', async (page) => {
+  for (const path of ['/', '/mentions/']) {
+    await page.goto(base + path, { waitUntil: 'load' });
+    await page.locator('[data-mention-card]').first().waitFor();
+    const cut = await page.evaluate(() => [...document.querySelectorAll('[data-mention-card], [data-mention-card] li, [data-mention-card] p')].filter((e) => {
+      const frame = e.closest('[data-mention-card]').parentElement.getBoundingClientRect();
+      return e.getBoundingClientRect().right > frame.right + 1;
+    }).length);
+    assert.equal(cut, 0, `${path}: ${cut} parts reach past the card`);
+  }
 });
 await as('out');
 await browser.close();
