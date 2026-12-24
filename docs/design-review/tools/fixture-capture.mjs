@@ -42,7 +42,7 @@ async function ready() {
     await browser?.close();
     browser = undefined;
     console.log(`waiting: other browsers=${busy} available=${Math.round(free)}MB`);
-    await pause(15000);
+    await pause(4000);
   }
   browser ??= await chromium.launch({ executablePath: process.env.CHROME, args: ['--renderer-process-limit=1', '--disable-dev-shm-usage'] });
 }

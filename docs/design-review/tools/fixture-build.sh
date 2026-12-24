@@ -15,7 +15,7 @@ while :; do
   others=$(busy)
   [ "$others" -eq 0 ] && [ "$free" -ge "$min" ] && break
   echo "$(date +%T) waiting: other work=$others available=${free}MB"
-  sleep 20
+  sleep 4
 done
 dest=$("$repo/docs/design-review/tools/prepare-candidate.sh" "$1" "$2")
 cd "$dest/web"

@@ -118,83 +118,84 @@ export default function Audits() {
       {loading && !data ? <Loading>載入稽核紀錄中…</Loading> : null}
       {data && !data.items.length ? <StateNotice title="還沒有稽核紀錄">管理修改之後，每一筆都會留在這裡。</StateNotice> : null}
       {data?.items.length ? (
-        <>
-          <TableScroller card label="稽核紀錄表格，可左右捲動">
-            <table aria-busy={loading} className={`w-full text-sm sm:min-w-[52rem] ${loading ? 'opacity-60' : ''}`}>
-              <thead className="bg-(--table-head-bg) text-left text-xs text-zinc-600 dark:text-zinc-400">
-                <tr>
-                  <th scope="col" className={`${table.cell} max-sm:hidden`}>
-                    時間
-                  </th>
-                  <th scope="col" className={`${table.cell} max-sm:hidden`}>
-                    操作人
-                  </th>
-                  <th scope="col" className={table.cell}>
-                    動作
-                  </th>
-                  <th scope="col" className={table.cell}>
-                    對象
-                  </th>
-                  <th scope="col" className={`${table.cell} max-sm:hidden`}>
-                    原因
-                  </th>
-                  <th scope="col" className={table.cell}>
-                    <span className="sr-only">異動內容</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-                {data.items.map((a) => (
-                  <Fragment key={a.id}>
-                    <tr className={table.row}>
-                      <td className={`${table.cell} whitespace-nowrap text-xs tabular-nums text-zinc-500 max-sm:hidden`} title={`#${a.id}`}>
-                        {taipei(a.createdAt)}
-                      </td>
-                      <td className={`${table.cell} whitespace-nowrap max-sm:hidden`} title={a.actorEmail ?? undefined}>
-                        {a.actorName ?? a.actorEmail ?? <span className="text-zinc-500">系統／指令</span>}
-                      </td>
-                      <td className={`${table.cell} sm:whitespace-nowrap`} title={a.action}>
-                        {ACTIONS[a.action] ?? a.action}
-                        {/* Phones: the hidden columns' facts under the action. */}
-                        <span className="block text-xs leading-5 text-zinc-600 sm:hidden dark:text-zinc-400">
-                          {a.actorName ?? a.actorEmail ?? '系統／指令'} · {taipei(a.createdAt)}
-                          {a.note ? <span className="block text-zinc-700 dark:text-zinc-300">原因：{a.note}</span> : null}
-                        </span>
-                      </td>
-                      <td className={`${table.cell} max-w-28 truncate align-baseline sm:max-w-56`}>{target(a)}</td>
-                      <td className={`${table.cell} min-w-48 text-zinc-700 max-sm:hidden dark:text-zinc-300`}>
-                        {a.note || <span className="text-zinc-400 dark:text-zinc-600">—</span>}
-                      </td>
-                      <td className={`${table.cell} whitespace-nowrap text-right`}>
-                        <button
-                          type="button"
-                          aria-expanded={open === a.id}
-                          className={rowButton}
-                          onClick={() => setOpen(open === a.id ? null : a.id)}
-                        >
-                          {open === a.id ? '收起' : '異動內容'}
-                        </button>
+        <TableScroller card label="稽核紀錄表格，可左右捲動">
+          <table aria-busy={loading} className={`w-full text-sm sm:min-w-[52rem] ${loading ? 'opacity-60' : ''}`}>
+            <thead className="bg-(--table-head-bg) text-left text-xs text-zinc-600 dark:text-zinc-400">
+              <tr>
+                <th scope="col" className={`${table.cell} max-sm:hidden`}>
+                  時間
+                </th>
+                <th scope="col" className={`${table.cell} max-sm:hidden`}>
+                  操作人
+                </th>
+                <th scope="col" className={table.cell}>
+                  動作
+                </th>
+                <th scope="col" className={table.cell}>
+                  對象
+                </th>
+                <th scope="col" className={`${table.cell} max-sm:hidden`}>
+                  原因
+                </th>
+                <th scope="col" className={table.cell}>
+                  <span className="sr-only">異動內容</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+              {data.items.map((a) => (
+                <Fragment key={a.id}>
+                  <tr className={table.row}>
+                    <td className={`${table.cell} whitespace-nowrap text-xs tabular-nums text-zinc-500 max-sm:hidden`} title={`#${a.id}`}>
+                      {taipei(a.createdAt)}
+                    </td>
+                    <td className={`${table.cell} whitespace-nowrap max-sm:hidden`} title={a.actorEmail ?? undefined}>
+                      {a.actorName ?? a.actorEmail ?? <span className="text-zinc-500">系統／指令</span>}
+                    </td>
+                    <td className={`${table.cell} sm:whitespace-nowrap`} title={a.action}>
+                      {ACTIONS[a.action] ?? a.action}
+                      {/* Phones: the hidden columns' facts under the action. */}
+                      <span className="block text-xs leading-5 text-zinc-600 sm:hidden dark:text-zinc-400">
+                        {a.actorName ?? a.actorEmail ?? '系統／指令'} · {taipei(a.createdAt)}
+                        {a.note ? <span className="block text-zinc-700 dark:text-zinc-300">原因：{a.note}</span> : null}
+                      </span>
+                    </td>
+                    <td className={`${table.cell} max-w-28 truncate align-baseline sm:max-w-56`}>{target(a)}</td>
+                    <td className={`${table.cell} min-w-48 text-zinc-700 max-sm:hidden dark:text-zinc-300`}>
+                      {a.note || <span className="text-zinc-400 dark:text-zinc-600">—</span>}
+                    </td>
+                    <td className={`${table.cell} whitespace-nowrap text-right`}>
+                      <button
+                        type="button"
+                        aria-expanded={open === a.id}
+                        className={rowButton}
+                        onClick={() => setOpen(open === a.id ? null : a.id)}
+                      >
+                        {open === a.id ? '收起' : '異動內容'}
+                      </button>
+                    </td>
+                  </tr>
+                  {open === a.id ? (
+                    <tr>
+                      <td colSpan={6} className="px-3 pb-3">
+                        <Change before={a.beforeJson} after={a.afterJson} />
                       </td>
                     </tr>
-                    {open === a.id ? (
-                      <tr>
-                        <td colSpan={6} className="px-3 pb-3">
-                          <Change before={a.beforeJson} after={a.afterJson} />
-                        </td>
-                      </tr>
-                    ) : null}
-                  </Fragment>
-                ))}
-              </tbody>
-            </table>
-          </TableScroller>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Pager nextCursor={data.nextCursor} paging={paging} busy={loading} />
-            <button type="button" className={button} disabled={loading} onClick={() => void load()}>
-              重新載入
-            </button>
-          </div>
-        </>
+                  ) : null}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </TableScroller>
+      ) : null}
+      {/* Also under an empty page, so there is always a way back. */}
+      {data ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Pager nextCursor={data.nextCursor} paging={paging} busy={loading} />
+          <button type="button" className={button} disabled={loading} onClick={() => void load()}>
+            重新載入
+          </button>
+        </div>
       ) : null}
     </section>
   );

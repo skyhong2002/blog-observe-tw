@@ -162,7 +162,7 @@ export function SiteParticipation({
   return (
     <div className="mt-3 space-y-3 text-sm">
       {/* An open claim's steps come first: they are what the record is waiting for. */}
-      {challenge && mode === 'claim' && (
+      {challenge && mode !== 'recommend' && (
         <ClaimInstructions
           challenge={challenge}
           busy={busy}
@@ -209,7 +209,8 @@ export function SiteParticipation({
         </button>
         {children}
       </div>
-      {mode && !challenge && (
+      {/* Recommending while a claim is open swaps the steps for the form; finishing or cancelling brings them back. */}
+      {(mode === 'recommend' || (mode === 'claim' && !challenge)) && (
         <form
           className="max-w-2xl space-y-4 rounded-xl border border-zinc-300 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-950"
           onSubmit={(event) => {
@@ -549,7 +550,7 @@ export function MySites() {
             )}
           </h2>
           {data[kind].length ? (
-            data[kind].map((row) => <SiteCard key={`${row.id}:${row.status}`} kind={kind} row={row} onChange={load} />)
+            data[kind].map((row) => <SiteCard key={row.id} kind={kind} row={row} onChange={load} />)
           ) : (
             <p className="text-sm text-zinc-600 dark:text-zinc-400">{empty}</p>
           )}
