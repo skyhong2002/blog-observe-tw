@@ -70,6 +70,12 @@ for (const [sizeName, size] of Object.entries(SIZES).filter(([n]) => !only || n 
     const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.deviceScaleFactor, isMobile: !!size.isMobile, hasTouch: !!size.hasTouch, colorScheme: state.theme ?? 'light', locale: 'zh-TW', timezoneId: 'Asia/Taipei', reducedMotion: 'reduce', serviceWorkers: 'block' });
     try {
       await context.route((url) => url.origin !== new URL(base).origin || url.pathname.startsWith('/favicons/'), outside);
+      // In production the gateway answers /api/status to a JSON request; Next alone would serve its own page there.
+      await context.route((url) => url.pathname.replace(/\/$/, '') === '/api/status', async (route) => {
+        if (route.request().resourceType() !== 'fetch') return route.fallback();
+        const answer = await fetch(`${gateway}/api/status`);
+        return route.fulfill({ status: answer.status, contentType: 'application/json', body: await answer.text() });
+      });
       const page = await context.newPage();
       page.on('pageerror', (e) => errors.push(`page: ${e.message.split('\n')[0]}`));
       page.on('console', (m) => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && errors.push(`console: ${m.text().slice(0, 200)}`));
@@ -95,7 +101,7 @@ for (const [sizeName, size] of Object.entries(SIZES).filter(([n]) => !only || n 
       await page.waitForTimeout(250);
       const facts = await page.evaluate((mobile) => {
         const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth;
-        const small = !mobile ? [] : [...document.querySelectorAll('main button, main select, main input:not([type=hidden]), main summary, main [role=tab]')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.height && r.height < 32 && getComputedStyle(e).visibility !== 'hidden'; }).map((e) => `${e.tagName.toLowerCase()} "${(e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 20)}" ${Math.round(e.getBoundingClientRect().height)}px`);
+        const small = !mobile ? [] : [...document.querySelectorAll('main button, main select, main input:not([type=hidden]), main summary, main [role=tab]')].filter((e) => { const r = (e.closest('label') ?? e).getBoundingClientRect(); return r.width && r.height && r.height < 32 && getComputedStyle(e).visibility !== 'hidden'; }).map((e) => `${e.tagName.toLowerCase()} "${(e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 20)}" ${Math.round(e.getBoundingClientRect().height)}px`);
         return { height: document.documentElement.scrollHeight, wide, h1: document.querySelectorAll('h1').length, small: [...new Set(small)].slice(0, 8) };
       }, sizeName === 'mobile');
       const clip = { x: 0, y: 0, width: size.width, height: Math.max(size.height, Math.min(facts.height, size.maxHeight)) };

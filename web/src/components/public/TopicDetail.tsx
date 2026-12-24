@@ -221,7 +221,7 @@ function HistoryMore({ id, days, cursor }: { id: string; days: Period; cursor: s
 function TopicHistorySection({ id, days, history }: { id: string; days: Period; history: TopicHistory }) {
   const summary = historySummary(history);
   return (
-    <section>
+    <section className="min-w-0">
       <h2 className="font-semibold">過去觀測到的文章</h2>
       <p role="note" className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
         近 {days} 天沒有新文章。
@@ -318,7 +318,7 @@ export default function TopicDetailView({
             </div>
           ) : (
             <div className="grid gap-5 lg:grid-cols-[1fr_2fr]">
-              <section>
+              <section className="min-w-0">
                 <h2 className="font-semibold">相關文章</h2>
                 <ul className="mt-3 divide-y divide-zinc-200 dark:divide-zinc-800">
                   {data.articles.map((a) => (

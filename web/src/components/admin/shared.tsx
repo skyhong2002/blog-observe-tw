@@ -12,7 +12,7 @@ export const primary = `${stateActionClass(true)} ${disabled}`;
 export const danger = `${button} text-red-700! hover:border-red-600! dark:text-red-400!`;
 /** A table header's sort button, and a row's small text button: 40px tall on phones. */
 export const rowButton =
-  'inline-flex min-h-10 items-center text-xs text-zinc-700 hover:text-brand-700 hover:underline sm:min-h-8 dark:text-zinc-300 dark:hover:text-brand-400';
+  'inline-flex min-h-10 items-center text-xs text-brand-700 hover:underline disabled:opacity-50 sm:min-h-8 dark:text-brand-400';
 /** A checkbox whose whole cell can be tapped. */
 export function Tick(props: { label: string; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }) {
   return (

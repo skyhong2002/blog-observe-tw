@@ -268,6 +268,7 @@ export default function BlogCatalogView({
         const sourceChips = (
           <FilterChips
             label="收錄來源"
+            scroll
             showLabel
             items={[
               { href: href({ status: null }), label: '全部', current: !query.status },
@@ -284,6 +285,7 @@ export default function BlogCatalogView({
         const genreChips = (
           <FilterChips
             label="標籤"
+            scroll
             showLabel
             items={[
               { href: href({ genre: null }), label: '全部', current: !query.genre },
@@ -300,6 +302,7 @@ export default function BlogCatalogView({
           kinds.length > 0 ? (
             <FilterChips
               label="經營者"
+              scroll
               showLabel
               items={[
                 { href: href({ kind: null }), label: '全部', current: !query.kind },
@@ -314,34 +317,16 @@ export default function BlogCatalogView({
               ]}
             />
           ) : null;
-        const applied = [query.genre, query.status, query.kind].filter(Boolean).length;
+        const applied = [query.status, query.kind].filter(Boolean).length;
         return (
           <>
-            {/* Phones: every filter behind one button, so the list starts on the first screen. */}
-            <details
-              className="group rounded-xl border border-zinc-300 bg-white sm:hidden dark:border-zinc-800 dark:bg-zinc-900"
-              open={applied > 0}
-            >
-              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-4 text-sm font-medium [&::-webkit-details-marker]:hidden">
-                <span>
-                  篩選
-                  {applied > 0 && <span className="ml-1.5 rounded-full bg-brand-700 px-2 py-0.5 text-xs text-white">已套用 {applied}</span>}
-                </span>
-                <span aria-hidden="true" className="text-zinc-500 transition-transform group-open:rotate-180">
-                  ▾
-                </span>
-              </summary>
-              <div className="space-y-3 border-t border-zinc-200 p-4 dark:border-zinc-800">
-                {genreChips}
-                {kindChips}
-                {sourceChips}
-              </div>
-            </details>
-            <div className="hidden space-y-2 sm:block">
+            {/* Phones scroll the tags sideways in one line, so they stay in view and the list still starts on the first screen. */}
+            <div className="space-y-2">
               {genreChips}
-              <details className="group" open={Boolean(query.status || query.kind)}>
-                <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1 text-sm text-zinc-600 hover:text-brand-700 dark:text-zinc-400 dark:hover:text-brand-400 [&::-webkit-details-marker]:hidden">
+              <details className="group" open={applied > 0}>
+                <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1 text-sm text-zinc-600 hover:text-brand-700 sm:min-h-9 dark:text-zinc-400 dark:hover:text-brand-400 [&::-webkit-details-marker]:hidden">
                   更多篩選：經營者、收錄來源
+                  {applied > 0 && <span className="ml-1 rounded-full bg-brand-700 px-2 py-0.5 text-xs text-white">已套用 {applied}</span>}
                   <span aria-hidden="true" className="transition-transform group-open:rotate-180">
                     ▾
                   </span>

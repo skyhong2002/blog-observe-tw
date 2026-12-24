@@ -49,6 +49,14 @@ export const QUEUE_STATE_LABELS: Record<QueueState, string> = {
   listed: '已收錄',
   rejected: '未收錄',
 };
+/** The table headers' sorts, offered as chips on phones, where the table is a list. */
+const QUEUE_SORT_LABELS: Record<QueueSort, string> = {
+  added: '加入時間',
+  checked: '最近檢查',
+  site: '網站',
+  state: '狀態',
+  source: '來源',
+};
 /** Dates start newest first; the other columns start from the top of their order (app/src/blog-suggestions.ts). */
 const ASCENDING_FIRST = new Set<QueueSort>(['site', 'state', 'source']);
 const site = (url: string) => url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
@@ -156,6 +164,13 @@ export function BlogQueueView({
     const search = params.toString();
     return search ? `/queue/?${search}` : '/queue/';
   };
+  /** The current column flips; another starts from its own default direction. */
+  const sortHref = (col: QueueSort) =>
+    href({
+      sort: col,
+      dir: filters.sort === col ? (filters.dir === 'asc' ? 'desc' : 'asc') : ASCENDING_FIRST.has(col) ? 'asc' : 'desc',
+      page: null,
+    });
   const Th = ({ col, label, lead = false }: { col?: QueueSort; label: string; lead?: boolean }) => {
     const className = lead ? table.leadHead : table.cell;
     if (!col)
@@ -165,11 +180,10 @@ export function BlogQueueView({
         </th>
       );
     const current = filters.sort === col;
-    const dir = current ? (filters.dir === 'asc' ? 'desc' : 'asc') : ASCENDING_FIRST.has(col) ? 'asc' : 'desc';
     return (
       <th scope="col" className={className} aria-sort={current ? (filters.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
         <Link
-          href={href({ sort: col, dir, page: null })}
+          href={sortHref(col)}
           scroll={false}
           className={`inline-flex items-center gap-0.5 whitespace-nowrap hover:text-brand-700 dark:hover:text-brand-400 ${current ? 'text-zinc-900 dark:text-zinc-100' : ''}`}
         >
@@ -238,6 +252,17 @@ export function BlogQueueView({
         <>
           {/* 說明 only when a row on this page has one; an unchecked site leaves 最近檢查 blank. */}
           {/* Phones: one card per site with its state and reason in view, instead of a table that scrolls sideways. */}
+          <FilterChips
+            label="排序"
+            showLabel
+            scroll
+            className="sm:hidden"
+            items={(Object.keys(QUEUE_SORT_LABELS) as QueueSort[]).map((col) => ({
+              href: sortHref(col),
+              label: `${QUEUE_SORT_LABELS[col]}${filters.sort === col ? (filters.dir === 'desc' ? ' ▼' : ' ▲') : ''}`,
+              current: filters.sort === col,
+            }))}
+          />
           <ul
             data-list="queue"
             aria-busy={status === 'pending'}

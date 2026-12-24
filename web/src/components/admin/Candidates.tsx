@@ -367,7 +367,7 @@ export default function Candidates({ run, busy }: { run: RunAction; busy: boolea
                           className={rowButton}
                           onClick={() => setOpen(open === c.id ? null : c.id)}
                         >
-                          {open === c.id ? '收起' : '證據'}
+                          {open === c.id ? '收起' : '查看'}
                         </button>
                       </td>
                     </tr>

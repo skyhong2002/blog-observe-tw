@@ -161,6 +161,21 @@ export function SiteParticipation({
   };
   return (
     <div className="mt-3 space-y-3 text-sm">
+      {/* An open claim's steps come first: they are what the record is waiting for. */}
+      {challenge && mode === 'claim' && (
+        <ClaimInstructions
+          challenge={challenge}
+          busy={busy}
+          onVerify={() =>
+            act(async () => {
+              const result = await send(`/api/me/sites/claims/${challenge.id}/verify`);
+              setChallenge(null);
+              setMode(null);
+              return `網站控制權已驗證。${reviewMessage(result.review)}`;
+            })
+          }
+        />
+      )}
       <div className="flex flex-wrap gap-2">
         {offer.includes('claim') && (
           <button
@@ -266,20 +281,6 @@ export function SiteParticipation({
             </button>
           </div>
         </form>
-      )}
-      {challenge && mode === 'claim' && (
-        <ClaimInstructions
-          challenge={challenge}
-          busy={busy}
-          onVerify={() =>
-            act(async () => {
-              const result = await send(`/api/me/sites/claims/${challenge.id}/verify`);
-              setChallenge(null);
-              setMode(null);
-              return `網站控制權已驗證。${reviewMessage(result.review)}`;
-            })
-          }
-        />
       )}
       {message && (
         <p
@@ -411,10 +412,10 @@ function SiteCard({ kind, row, onChange }: { kind: SiteKind; row: SiteRow; onCha
         ) : null}
       </header>
       {facts.length > 0 && (
-        <dl className="mt-3 grid gap-x-4 gap-y-1 leading-6 sm:grid-cols-[6rem_minmax(0,1fr)] sm:gap-y-1.5">
+        <dl className="mt-3 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 leading-6">
           {facts.map(([term, value]) => (
             <Fragment key={term}>
-              <dt className="text-[13px] text-zinc-600 max-sm:mt-1.5 dark:text-zinc-400">{term}</dt>
+              <dt className="text-[13px] text-zinc-600 dark:text-zinc-400">{term}</dt>
               <dd className="min-w-0 break-words">{value}</dd>
             </Fragment>
           ))}

@@ -169,7 +169,7 @@ export default function Blogs() {
       <button
         type="button"
         onClick={() => sortBy(col)}
-        className={`inline-flex min-h-10 items-center gap-0.5 whitespace-nowrap sm:min-h-0 hover:text-brand-700 dark:hover:text-brand-400 ${sort === col ? 'text-zinc-900 dark:text-zinc-100' : ''}`}
+        className={`inline-flex min-h-10 items-center gap-0.5 whitespace-nowrap max-sm:-my-2 sm:min-h-0 hover:text-brand-700 dark:hover:text-brand-400 ${sort === col ? 'text-zinc-900 dark:text-zinc-100' : ''}`}
       >
         {label}
         <SortIndicator active={sort === col} descending={descending} />

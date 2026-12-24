@@ -130,7 +130,7 @@ function TopicRows({ order, days, data }: { order: TopicOrder; days: Period; dat
         type="button"
         onClick={() => toggle(key)}
         title={title}
-        className="inline-flex min-h-10 items-center gap-1 hover:text-zinc-900 sm:min-h-0 dark:hover:text-zinc-100"
+        className="inline-flex min-h-10 items-center gap-1 hover:text-zinc-900 max-sm:-my-2 sm:min-h-0 dark:hover:text-zinc-100"
       >
         {label}
         <SortIndicator active={sort.key === key} descending={sort.descending} />
