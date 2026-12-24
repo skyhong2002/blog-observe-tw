@@ -125,7 +125,6 @@ export const BLOGS = NAMES.map(([name, slug, category], i) => {
     name,
     url: `https://${slug}.example/`,
     category,
-    genres: [{ value: undefined, label: category }],
     // A third of the blogs offer no icon, as on the real site: their first character stands in.
     iconUrl: i % 3 === 2 ? null : `https://icons.example/${slug}.svg`,
     statusLabel: ['BlogBlog.Club 名單自動收錄', 'RSS 自動驗證', '已核對部落格入口', 'IndieWeb 名單自動收錄'][i % 4],
@@ -142,6 +141,14 @@ export const BLOGS = NAMES.map(([name, slug, category], i) => {
   };
 });
 
+const GENRES = { 生活: 'life', 美食: 'food', 旅遊: 'travel', 科技: 'tech', 閱讀: 'reading', 設計: 'design', 攝影: 'photography', 遊戲: 'games', 財經: 'finance' };
+const GENRE_LABELS = { tech: '技術', programming: '程式' };
+/** The directory's tags: one or two per blog, none for every ninth, as on the real site. */
+export const genresOf = (b) => {
+  if (b.id % 9 === 0) return [];
+  const own = GENRES[b.category] ?? 'culture';
+  return [[own, GENRE_LABELS[own] ?? (own === 'culture' ? '藝文' : b.category)], ...(b.category === '科技' && b.id % 2 ? [['programming', '程式']] : b.id % 4 === 1 ? [['diary', '日記']] : [])].map(([value, label]) => ({ value, label }));
+};
 const tagOf = (label) => ({ slug: label, label });
 let serial = 5000;
 export function postsOf(blog, count, seed = blog.id) {
@@ -164,7 +171,7 @@ export function postsOf(blog, count, seed = blog.id) {
       blogCanonicalPath: blog.canonicalPath,
       blogName: blog.name,
       imageUrl: (blog.id + i) % 3 === 0 ? `https://images.example/${(blog.id + i) % 12}.svg` : null,
-      blogGenres: [],
+      blogGenres: genresOf(blog).map((g) => g.value),
       tags: shown,
       tagCount: shown.length + (i % 4 === 0 ? 3 : 0),
     };
@@ -194,7 +201,7 @@ export const TOPICS = TOPIC_WORDS.map((label, i) => {
     heat: +(0.8 + r() * 3).toFixed(2),
     matchingRule: i % 17 === 5 ? 'title-only' : 'title-and-body',
     matchingReason: i % 17 === 5 ? 'high-document-frequency-title-only' : null,
-    blogList: Array.from({ length: blogs }, (_, n) => BLOGS[(i * 5 + n * 3) % BLOGS.length]).map(({ slug, name, iconUrl }) => ({ slug, name, iconUrl })).filter((b, n, all) => all.findIndex((x) => x.slug === b.slug) === n),
+    blogList: Array.from({ length: blogs }, (_, n) => BLOGS[(i * 7 + n * 5) % BLOGS.length]).map(({ slug, name, iconUrl }) => ({ slug, name, iconUrl })).filter((b, n, all) => all.findIndex((x) => x.slug === b.slug) === n),
   };
 });
 export const vocabulary = { status: 'ready', source: 'tag-vocabulary', version: 'fixture-2026-12-20', coverage: 'observed-article-window', syncedAt: ago(3 * HOUR), window: { since: ago(90 * DAY), until: ago(0) }, invalidTagCount: 0 };
@@ -325,15 +332,15 @@ export function catalog(params) {
   const q = (params.get('q') ?? '').toLowerCase(), category = params.get('category') ?? '', status = params.get('status') ?? '', kind = params.get('kind') ?? '', genre = params.get('genre') ?? '';
   const sort = params.get('sort') ?? 'latest';
   const dir = params.get('dir') ?? (['name', 'category', 'status'].includes(sort) ? 'asc' : 'desc');
-  const rows = BLOGS.filter((b) => (!q || `${b.name} ${b.url} ${b.category}`.toLowerCase().includes(q)) && (!category || b.category === category) && (!status || b.statusLabel === status) && (!kind || b.siteKind === kind));
+  const rows = BLOGS.filter((b) => (!q || `${b.name} ${b.url} ${b.category}`.toLowerCase().includes(q)) && (!category || b.category === category) && (!status || b.statusLabel === status) && (!kind || b.siteKind === kind) && (!genre || genresOf(b).some((g) => g.value === genre)));
   const key = { name: (b) => b.name, category: (b) => b.category, posts: (b) => b.postCount, authors: (b) => b.authorCount, crawl: (b) => Date.parse(b.lastCrawlSuccessAt), status: (b) => b.statusLabel }[sort] ?? ((b) => Date.parse(b.lastPublishedAt));
   rows.sort((a, b) => { const x = key(a), y = key(b); return (typeof x === 'string' ? x.localeCompare(y, 'zh-TW') : x - y) * (dir === 'asc' ? 1 : -1); });
   const tally = (get) => [...BLOGS.reduce((m, b) => m.set(get(b), (m.get(get(b)) ?? 0) + 1), new Map())].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count);
   const limit = Math.min(200, Number(params.get('limit') ?? 50)), page = Number(params.get('page') ?? 1);
   return {
-    blogs: rows.slice((page - 1) * limit, page * limit).map(({ genres, ...b }) => ({ ...b, genres: [], tags: [tagOf(TAGS[b.id % TAGS.length]), tagOf(TAGS[(b.id * 5) % TAGS.length])] })),
+    blogs: rows.slice((page - 1) * limit, page * limit).map((b) => ({ ...b, genres: genresOf(b), tags: [tagOf(TAGS[b.id % TAGS.length]), tagOf(TAGS[(b.id * 5) % TAGS.length])] })),
     totals: { blogs: BLOGS.length, posts: BLOGS.reduce((n, b) => n + b.postCount, 0), withUrls: BLOGS.length, authors: BLOGS.reduce((n, b) => n + b.authorCount, 0) },
-    updatedAt: ago(0.4 * HOUR), categories: tally((b) => b.category), statuses: tally((b) => b.statusLabel), kinds: tally((b) => b.siteKind),
+    updatedAt: ago(0.4 * HOUR), categories: tally((b) => b.category), genreStatus: 'ready', genres: [...BLOGS.flatMap(genresOf).reduce((m, g) => m.set(g.value, { ...g, count: (m.get(g.value)?.count ?? 0) + 1 }), new Map()).values()].sort((a, b) => b.count - a.count), statuses: tally((b) => b.statusLabel), kinds: tally((b) => b.siteKind),
     pagination: { page, pages: Math.max(1, Math.ceil(rows.length / limit)), pageSize: limit, total: rows.length },
     filters: { q: params.get('q') ?? '', category, genre, status, kind, sort, dir, page, limit },
   };
@@ -368,7 +375,7 @@ export const ADMIN_BLOGS = {
   blogs: BLOGS.map((b, i) => ({
     id: b.id, slug: b.slug, name: b.name, url: b.url, category: b.category, status: 'verified', statusLabel: b.statusLabel, crawl: i % 12 === 5 ? 'failing' : i % 9 === 4 ? 'quiet' : i % 23 === 11 ? 'never' : 'ok',
     lastCrawlSuccessAt: b.lastCrawlSuccessAt, lastPublishedAt: b.lastPublishedAt, feeds: 1, feedFailures: i % 12 === 5 ? 4 : 0, scraper: i % 10 === 3, posts: b.postCount, posts7d: Math.max(0, 9 - Math.floor(i / 3)),
-    genres: [], manualTags: i % 6 === 0 ? ['精選'] : [], robots: b.robots, edits: i % 6 === 0 ? 2 : 0, lastEdit: i % 6 === 0 ? { at: ago((i + 1) * DAY), by: ADMIN.name, action: 'tags.manual' } : null,
+    genres: genresOf(b).map(({ value, label }, n) => ({ genre: value, label, source: n ? 'community' : 'ai', visible: true })), manualTags: i % 6 === 0 ? ['精選'] : [], robots: b.robots, edits: i % 6 === 0 ? 2 : 0, lastEdit: i % 6 === 0 ? { at: ago((i + 1) * DAY), by: ADMIN.name, action: 'tags.manual' } : null,
   })),
 };
 export const ADMIN_ACCOUNTS = {

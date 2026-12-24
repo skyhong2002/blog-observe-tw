@@ -34,7 +34,7 @@ const profileMention = (i) => {
 };
 const overview = () => ({
   posts: F.RECENT.slice(0, 60), tags: F.tagRows, authors: [], blogs: F.BLOGS.slice(0, 48),
-  recentBlogs: F.BLOGS.slice(0, 20).map((b) => { const p = F.postsOf(b, 1)[0]; return { ...b, genres: undefined, latestPost: { id: p.id, title: p.title, url: p.url, publishedAt: p.publishedAt, tags: p.tags, tagCount: p.tagCount } }; }),
+  recentBlogs: F.BLOGS.slice(0, 20).map((b) => { const p = F.postsOf(b, 1)[0]; return { ...b, latestPost: { id: p.id, title: p.title, url: p.url, publishedAt: p.publishedAt, tags: p.tags, tagCount: p.tagCount } }; }),
   totals: { blogs: F.BLOGS.length, posts: 18764 }, updatedAt,
 });
 
@@ -45,7 +45,7 @@ function answer(kind, url) {
   const days = Number(q.get('days') ?? 30);
   switch (kind) {
     case 'overview': return overview();
-    case 'articleOverview': return { posts: F.RECENT.slice(0, 60) };
+    case 'articleOverview': return { posts: F.RECENT.slice(0, 60), genreStatus: 'ready' };
     case 'tagOverview': return { tags: F.tagRows, updatedAt };
     case 'homeOverview': {
       const all = overview();
@@ -76,7 +76,7 @@ function answer(kind, url) {
       const row = F.tagRows.find((t) => t.slug === parts[2]);
       if (!row) return null;
       const posts = F.RECENT.filter((p) => p.tags.some((t) => t.slug === row.slug));
-      return { tag: { id: 1, slug: row.slug, label: row.label }, posts, blogs: [...new Set(posts.map((p) => p.blogSlug))].map((s) => ({ ...blogOf(s), genres: undefined, postCount: posts.filter((p) => p.blogSlug === s).length })) };
+      return { tag: { id: 1, slug: row.slug, label: row.label }, posts, blogs: [...new Set(posts.map((p) => p.blogSlug))].map((s) => ({ ...blogOf(s), postCount: posts.filter((p) => p.blogSlug === s).length })) };
     }
     case 'blogPage': case 'topicPage': {
       if (kind === 'topicPage') { const t = topicOf(parts[3]); return t ? { page: { entityId: entity(t), stableId: t.id, slug: t.label, canonicalPath: t.canonicalPath, windowDays: 90, posts: t.posts, blogs: t.blogs, currentVersion: 'fixture' } } : null; }
@@ -88,7 +88,7 @@ function answer(kind, url) {
       if (!b) return null;
       // The last invented blog has no collected articles yet.
       const sparse = b.id === F.BLOGS.length;
-      if (kind === 'blog') return { blog: { ...b, genres: undefined, ...(sparse ? { postCount: 0, lastPublishedAt: null, postingIntervalHours: null } : {}), authors: b.authorCount > 1 ? ['阿晴', '小滿', '一然'].map((displayName, i) => ({ id: i + 1, displayName, isPrimary: i === 0 })) : [], tags: sparse ? [] : F.tagRows.slice(0, 14), tagsUrl: null }, posts: sparse ? [] : F.postsOf(b, 50) };
+      if (kind === 'blog') return { blog: { ...b, ...(sparse ? { postCount: 0, lastPublishedAt: null, postingIntervalHours: null } : {}), authors: b.authorCount > 1 ? ['阿晴', '小滿', '一然'].map((displayName, i) => ({ id: i + 1, displayName, isPrimary: i === 0 })) : [], tags: sparse ? [] : F.tagRows.slice(0, 14), tagsUrl: null, genreState: { status: 'ready', items: sparse ? [] : F.genresOf(b).map(({ value, label }) => ({ genre: value, label, source: 'ai', visible: true, agrees: 2, disagrees: 0, adminOverride: null })) } }, posts: sparse ? [] : F.postsOf(b, 50) };
       if (sparse) return kind === 'blogTech' ? { generatedAt: updatedAt, method: F.techMethod, blog: F.techBlog(b) } : { ...EMPTY[kind], ...(kind === 'blogRelations' ? { blogId: b.id, nodes: [b] } : {}) };
       if (kind === 'blogRelations') {
         const all = F.relations(90);
@@ -163,7 +163,8 @@ createServer((req, res) => {
     if (/^\/(?:auth|me)(?:[/?]|$)|^\/api\/(?:me|admin)(?:[/?]|$)/.test(url)) return privateAnswer(req, res, url);
     if (/^\/api\/blogs\/[^/]+\/follow$/.test(url)) return json(res, scenario.session === 'out' ? 401 : 200, { ok: true });
     if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'read-only fixture' });
-    if (url === '/api/icons') return json(res, 200, {});
+    // Two thirds of the blogs have an icon; fixture-capture.mjs draws /favicons/<slug>.png.
+    if (url === '/api/icons') return json(res, 200, Object.fromEntries(F.BLOGS.filter((b) => b.iconUrl).map((b) => [b.slug, { revision: 'fixture' }])));
     if (url.startsWith('/api/blog-suggestions')) return json(res, 200, { state: 'new', home: 'https://new-blog.example/' });
     if (url === '/api/status') return scenario.data === 'error' ? json(res, 503, { error: 'unavailable' }) : json(res, 200, { status: 'ok', version: 'v1', updatedAt, endpoints: [{ path: '/api/v1/blogs', summary: '查詢收錄的部落格' }, { path: '/api/v1/articles', summary: '查詢近期文章' }, { path: '/api/v1/topics', summary: '查詢共同話題' }] });
     const kind = publicKindOf(url);
