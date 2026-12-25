@@ -19,6 +19,8 @@ const choice = (pressed: boolean) =>
 // text-base on phones: iOS zooms the page into any smaller field.
 const field =
   'min-h-10 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-zinc-700 dark:bg-zinc-950';
+const failureBox =
+  'rounded-lg border border-red-300 bg-red-50 px-3 py-2 leading-6 text-red-800 dark:border-red-900/70 dark:bg-red-950/40 dark:text-red-200';
 const textLink = 'text-brand-700 hover:underline dark:text-brand-400';
 const errors: Record<string, string> = {
   same_origin_required: '請從本站頁面操作。',
@@ -67,8 +69,36 @@ function reviewMessage(review?: { status: string }) {
   if (review.status === 'daily_limit') return '已保存資料；今天的即時檢查申請已達上限，仍會由例行排程檢查。';
   return '已排入優先檢查，結果可在「我的網站」或待查清單查看。排程每五分鐘執行，仍可能受抓取額度與連線狀況影響。';
 }
-export function ClaimInstructions({ challenge, busy, onVerify }: { challenge: Challenge; busy: boolean; onVerify: () => void }) {
-  const [copied, setCopied] = useState(false);
+export function ClaimInstructions({
+  challenge,
+  busy,
+  onVerify,
+  failure,
+}: {
+  challenge: Challenge;
+  busy: boolean;
+  onVerify: () => void;
+  /** Why the last check of this site's code failed; shown right under the button that was pressed. */
+  failure?: string;
+}) {
+  const [copy, setCopy] = useState<'copied' | 'failed' | null>(null);
+  const code = useRef<HTMLPreElement>(null);
+  const reason = useRef<HTMLParagraphElement>(null);
+  const failureId = `verify-failure-${challenge.id}`;
+  useEffect(() => {
+    // The button may sit at the bottom edge of a phone: move only as far as the reason needs to be read.
+    if (failure) reason.current?.scrollIntoView({ block: 'nearest' });
+  }, [failure]);
+  const copyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(challenge.marker);
+      setCopy('copied');
+    } catch {
+      // Refused, or no clipboard here (an http page, some in-app browsers): leave the code selected to copy by hand.
+      if (code.current) window.getSelection()?.selectAllChildren(code.current);
+      setCopy('failed');
+    }
+  };
   return (
     <div className="space-y-3 rounded-xl border border-brand-300 bg-brand-50 p-4 dark:border-brand-800 dark:bg-brand-950/40">
       <p className="leading-7">
@@ -79,26 +109,36 @@ export function ClaimInstructions({ challenge, busy, onVerify }: { challenge: Ch
             : '將以下驗證碼放在「關於我」頁開頭的第一個獨立段落。首頁必須連到這個介紹頁；請勿放在留言區。'}
       </p>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-        <pre className="min-w-0 flex-1 whitespace-pre-wrap break-all rounded-lg border border-zinc-300 bg-white p-3 text-[13px] leading-relaxed dark:border-zinc-700 dark:bg-zinc-950">
+        <pre
+          ref={code}
+          className="min-w-0 flex-1 whitespace-pre-wrap break-all rounded-lg border border-zinc-300 bg-white p-3 text-[13px] leading-relaxed dark:border-zinc-700 dark:bg-zinc-950"
+        >
           {challenge.marker}
         </pre>
-        <button
-          type="button"
-          className={`${button} shrink-0 justify-center`}
-          onClick={() => {
-            void navigator.clipboard?.writeText(challenge.marker).then(
-              () => setCopied(true),
-              () => undefined,
-            );
-          }}
-        >
-          {copied ? '已複製' : '複製驗證碼'}
+        <button type="button" className={`${button} shrink-0 justify-center`} onClick={() => void copyCode()}>
+          {copy === 'copied' ? '已複製' : '複製驗證碼'}
         </button>
       </div>
+      {copy === 'failed' ? (
+        <p role="alert" className={failureBox}>
+          無法自動複製。已選取上面的驗證碼，請用鍵盤或長按選單複製。
+        </p>
+      ) : (
+        <p role="status" className="sr-only">
+          {copy === 'copied' ? '已複製驗證碼' : ''}
+        </p>
+      )}
       {challenge.fileUrl && <p className="break-all text-[13px]">檔案網址：{challenge.fileUrl}</p>}
-      <button type="button" className={primary} disabled={busy} onClick={onVerify}>
+      <button type="button" className={primary} disabled={busy} onClick={onVerify} aria-describedby={failure ? failureId : undefined}>
         {busy ? '驗證中…' : '我已發布，驗證網站'}
       </button>
+      {failure && (
+        <p ref={reason} id={failureId} role="alert" className={`${failureBox} scroll-my-24`}>
+          {/* Several sites can be open at once: a screen reader hears which one this is about. */}
+          <span className="sr-only">{challenge.home.replace(/^https?:\/\//, '').replace(/\/$/, '')}：</span>
+          {failure}
+        </p>
+      )}
       <p className="text-[13px] leading-6 text-zinc-600 dark:text-zinc-400">
         申請有效至 {taipei(challenge.expiresAt)}（台北時間）。驗證碼可公開放在網站，不包含帳號或 Email。
       </p>
@@ -137,7 +177,7 @@ export function SiteParticipation({
   const [confirmed, setConfirmed] = useState(false);
   const [challenge, setChallenge] = useState<Challenge | null>(initialChallenge || null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
+  const [message, setMessage] = useState<{ text: string; failed: boolean; verifying?: boolean } | null>(null);
   // A refreshed record closes steps that no longer apply: verified on another card, expired or withdrawn.
   const token = initialChallenge?.token;
   const known = useRef(token);
@@ -149,14 +189,14 @@ export function SiteParticipation({
     known.current = token;
   }, [token]);
   const editing = recommended !== undefined;
-  async function act(action: () => Promise<string>) {
+  async function act(action: () => Promise<string>, verifying = false) {
     setBusy(true);
     setMessage(null);
     try {
       setMessage({ text: await action(), failed: false });
       onChange?.();
     } catch (error) {
-      setMessage({ text: error instanceof Error ? error.message : '連線失敗，請稍後再試。', failed: true });
+      setMessage({ text: error instanceof Error ? error.message : '連線失敗，請稍後再試。', failed: true, verifying });
     } finally {
       setBusy(false);
     }
@@ -175,16 +215,21 @@ export function SiteParticipation({
     setConfirmed(false);
     setMessage(null);
   };
+  const steps = challenge && mode !== 'recommend' ? challenge : null;
+  // A failed check belongs to the steps; once they are gone (an expired claim) it falls back below the buttons.
+  const stepFailure = steps && message?.failed && message.verifying ? message.text : undefined;
   return (
     <div className="mt-3 space-y-3 text-sm">
       {/* An open claim's steps come first: they are what the record is waiting for. */}
-      {challenge && mode !== 'recommend' && (
+      {steps && (
         <ClaimInstructions
-          challenge={challenge}
+          key={steps.token}
+          challenge={steps}
           busy={busy}
+          failure={stepFailure}
           onVerify={() =>
             act(async () => {
-              const result = await send(`/api/me/sites/claims/${challenge.id}/verify`).catch((error: unknown) => {
+              const result = await send(`/api/me/sites/claims/${steps.id}/verify`).catch((error: unknown) => {
                 if (error instanceof Error && error.message === errors.claim_expired) {
                   setChallenge(null);
                   setMode(null);
@@ -195,7 +240,7 @@ export function SiteParticipation({
               setChallenge(null);
               setMode(null);
               return `網站控制權已驗證。${reviewMessage(result.review)}`;
-            })
+            }, true)
           }
         />
       )}
@@ -306,7 +351,7 @@ export function SiteParticipation({
           </div>
         </form>
       )}
-      {message && (
+      {message && !stepFailure && (
         <p
           role={message.failed ? 'alert' : 'status'}
           className={`leading-relaxed ${message.failed ? 'text-red-700 dark:text-red-400' : 'text-zinc-700 dark:text-zinc-300'}`}

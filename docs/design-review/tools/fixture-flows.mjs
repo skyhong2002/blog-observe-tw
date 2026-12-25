@@ -3,11 +3,13 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 
-const [base, gateway] = process.argv.slice(2);
+// Optional third argument: a pattern choosing the flows to run.
+const [base, gateway, only = '.'] = process.argv.slice(2);
 const as = (session, data = 'normal') => fetch(`${gateway}/__state?data=${data}&session=${session}`);
 const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--renderer-process-limit=1'] });
 let failed = 0;
 async function flow(name, session, path, run) {
+  if (!new RegExp(only).test(name)) return;
   for (const [size, options] of [['desktop', { viewport: { width: 1440, height: 900 } }], ['mobile', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]]) {
     const context = await browser.newContext({ ...options, locale: 'zh-TW', timezoneId: 'Asia/Taipei', serviceWorkers: 'block' });
     await context.route((url) => url.origin !== new URL(base).origin, (route) => route.abort());
@@ -142,6 +144,83 @@ await flow('home and citations: no card is wider than its list, so nothing is cu
     }).length);
     assert.equal(cut, 0, `${path}: ${cut} parts reach past the card`);
   }
+});
+// Claim feedback. The gateway's own error codes are answered here; the fixture never performs a write.
+const DRAFT = 'second-draft.example';
+const answerVerify = (page, status, body) => page.route('**/api/me/sites/claims/*/verify', (route) => route.fulfill({ status, json: body }));
+const inView = async (page, target) => {
+  const box = await target.boundingBox();
+  const header = (await page.locator('header').first().boundingBox())?.height ?? 0;
+  return Boolean(box) && box.y >= header && box.y + box.height <= page.viewportSize().height;
+};
+for (const [code, status, text] of [
+  ['verification_marker_not_found', 422, '還沒找到驗證碼'],
+  ['verification_fetch_failed', 422, '目前無法讀取網站'],
+  ['verification_cooldown', 429, '請至少等一分鐘'],
+])
+  await flow(`claim: ${code} shows right under the button, for this site only`, 'in', '/my/sites/', async (page) => {
+    await answerVerify(page, status, { error: code });
+    const card = page.locator('article', { hasText: DRAFT });
+    const verify = button(card, '我已發布，驗證網站');
+    // The worst place to press it: at the very bottom of the screen.
+    await verify.evaluate((e) => scrollBy(0, e.getBoundingClientRect().bottom - innerHeight + 2));
+    await verify.click();
+    const alert = card.getByRole('alert');
+    await alert.getByText(text).waitFor();
+    assert.equal(await page.locator('main').getByRole('alert').count(), 1, 'one message on the page');
+    assert.match(await alert.textContent(), new RegExp(`^${DRAFT}：`));
+    const [a, b] = [await verify.boundingBox(), await alert.boundingBox()];
+    assert.ok(a && b && b.y - (a.y + a.height) >= 0 && b.y - (a.y + a.height) <= 16, `gap ${b.y - (a.y + a.height)}px`);
+    assert.ok(await inView(page, alert), 'message is on screen');
+    assert.equal(await verify.getAttribute('aria-describedby'), await alert.getAttribute('id'));
+    // Another action on the same card takes the old reason away.
+    await button(card, '我想具名推薦這個網站').click();
+    assert.equal(await card.getByRole('alert').count(), 0);
+  });
+await flow('claim: an expired request closes its steps and still says why', 'in', '/my/sites/', async (page) => {
+  await answerVerify(page, 409, { error: 'claim_expired' });
+  const card = page.locator('article', { hasText: DRAFT });
+  await button(card, '我已發布，驗證網站').click();
+  const alert = card.getByRole('alert');
+  await alert.getByText('已過期或撤回').waitFor();
+  assert.equal(await button(card, '我已發布，驗證網站').count(), 0);
+  assert.ok(await inView(page, alert), 'message is on screen');
+});
+await flow('claim: a verified site says so', 'in', '/my/sites/', async (page) => {
+  await answerVerify(page, 200, { verified: true, review: { status: 'pending' } });
+  const card = page.locator('article', { hasText: DRAFT });
+  await button(card, '我已發布，驗證網站').click();
+  const status = card.getByText(/網站控制權已驗證。/);
+  await status.waitFor();
+  assert.ok(await inView(page, status), 'message is on screen');
+  assert.equal(await card.getByRole('alert').count(), 0);
+});
+const clipboard = (page, write) => page.evaluate((mode) => {
+  const writeText = mode === 'refuse' ? () => Promise.reject(new DOMException('denied', 'NotAllowedError')) : (text) => { window.copied = text; return Promise.resolve(); };
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: mode === 'missing' ? undefined : { writeText } });
+}, write);
+for (const mode of ['refuse', 'missing'])
+  await flow(`copy: ${mode === 'refuse' ? 'refused by the browser' : 'no clipboard'} says so and leaves the code selected`, 'in', '/my/sites/', async (page) => {
+    await clipboard(page, mode);
+    const card = page.locator('article', { hasText: DRAFT });
+    await button(card, '複製驗證碼').click();
+    const alert = card.getByRole('alert');
+    await alert.getByText('無法自動複製').waitFor();
+    assert.equal(await page.evaluate(() => String(getSelection()).replace(/\n/g, '')), await card.locator('pre').textContent());
+    assert.equal(await button(card, '已複製').count(), 0);
+    // Allowed the second time: the warning goes.
+    await clipboard(page, 'allow');
+    await button(card, '複製驗證碼').click();
+    await button(card, '已複製').waitFor();
+    assert.equal(await card.getByRole('alert').count(), 0);
+  });
+await flow('copy: the whole code reaches the clipboard and it is announced', 'in', '/my/sites/', async (page) => {
+  await clipboard(page, 'allow');
+  const card = page.locator('article', { hasText: DRAFT });
+  await button(card, '複製驗證碼').click();
+  await button(card, '已複製').waitFor();
+  assert.equal(await page.evaluate(() => window.copied), await card.locator('pre').textContent());
+  await card.getByRole('status').getByText('已複製驗證碼').waitFor({ state: 'attached' });
 });
 await as('out');
 await browser.close();

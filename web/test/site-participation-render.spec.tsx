@@ -71,3 +71,23 @@ test('a claim keeps its steps only while its code is valid', () => {
 test('the static login page never renders the query-dependent notice on the server', () => {
   expect(renderToString(<LoginError />)).toBe('');
 });
+
+test('a failed check is announced inside the steps, named for its own site', () => {
+  const challenge = {
+    id: 7,
+    home: 'https://second.test/',
+    method: 'meta',
+    token: 'wt',
+    marker: 'm',
+    fileUrl: null,
+    expiresAt: '2027-01-01T00:00:00Z',
+  };
+  const html = renderToString(
+    <ClaimInstructions challenge={challenge} busy={false} onVerify={() => {}} failure="還沒找到驗證碼。" />,
+  ).replace(/<!-- -->/g, '');
+  expect(html).toMatch(/aria-describedby="verify-failure-7"[^>]*>我已發布，驗證網站<\/button><p id="verify-failure-7" role="alert"/);
+  expect(html).toContain('second.test：</span>還沒找到驗證碼。');
+  const idle = renderToString(<ClaimInstructions challenge={challenge} busy={false} onVerify={() => {}} />);
+  expect(idle).not.toContain('role="alert"');
+  expect(idle).not.toContain('aria-describedby');
+});
