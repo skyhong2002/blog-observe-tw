@@ -1,4 +1,5 @@
 import ApiKeyManager from '@/components/ApiKeyManager';
+import MyTabs from '@/components/MyTabs';
 import ReaderList from '@/components/ReaderList';
 import { exampleUrl, loadSpec, operations } from '@/lib/openapi-spec';
 import { privatePageMetadata } from '@/lib/seo';
@@ -19,11 +20,12 @@ function keyExample(): string {
 export default function MyPage() {
   return (
     <div className="space-y-5 pb-8">
+      <MyTabs current="follows" />
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">我的追蹤</h1>
         <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">管理追蹤的部落格，把閱讀清單帶回自己的閱讀器。</p>
       </header>
-      {/* No tab row: 個人 RSS and 匯出 OPML are downloads, offered on the follow list's own header (ReaderList). */}
+      {/* 個人 RSS and 匯出 OPML are downloads, offered on the follow list's own header (ReaderList). */}
       <ReaderList />
       <ApiKeyManager example={keyExample()} />
     </div>

@@ -299,7 +299,8 @@ function TextSimilarityBlock({ view }: { view: NonNullable<ReturnType<typeof sim
 /** The section's frame: the heading, its period and the link to the site-wide map. */
 function Section({ children, days }: { children: React.ReactNode; days?: number }) {
   return (
-    <section id="relations" className="mt-8 space-y-4">
+    // The bottom gap keeps the last card off the word cloud's heading, and goes with the section when it is left out.
+    <section id="relations" className="mb-8 space-y-4">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-lg font-semibold">
           引用與交流
@@ -350,11 +351,11 @@ export default async function BlogRelations({ slug }: { slug: string }) {
   return (
     <Section days={days}>
       {hasBody && (
-        <section aria-labelledby="relations-body" className={block}>
+        <section aria-labelledby="relations-body" className="space-y-3">
           <h3 id="relations-body" className="font-semibold">
             正文直接引用
           </h3>
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid items-start gap-4 lg:grid-cols-2">
             <RelationLists title="提到誰" edges={data.outgoing ?? []} nodes={data.nodes} />
             <RelationLists title="被誰提到" edges={data.incoming ?? []} nodes={data.nodes} incoming />
           </div>

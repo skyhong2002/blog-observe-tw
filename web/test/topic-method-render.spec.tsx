@@ -357,14 +357,14 @@ describe('topic detail', () => {
 
   for (const [name, state, expected] of [
     ['pending', { status: 'pending' }, '正在載入近 7 天的話題資料…'],
-    ['error', { status: 'error' }, '目前無法讀取此話題'],
-    ['missing', { status: 'missing' }, '目前無法讀取此話題'],
+    ['error', { status: 'error' }, '這個話題暫時無法載入'],
+    ['missing', { status: 'missing' }, '這個話題暫時無法載入'],
     ['gone', { status: 'gone' }, '此話題的文章比對證據已全部撤銷'],
   ] as const) {
     test(`${name}: one block with only the generic source notes`, () => {
       const $ = render(<TopicDetailView id={ID} path={PATH} days="7" load={state} label="旅行" />, PATH);
       const block = expectOnePageBlock($);
-      const message = $('main p[role]').filter((_, el) => $(el).text().includes(expected));
+      const message = $('main p[role], main section[role]').filter((_, el) => $(el).text().includes(expected));
       expect(position($, message)).toBeLessThan(position($, block));
       expect(block.find('h3').text()).toBe('資料來源');
       expect(block.text()).not.toContain('話題計算方式');

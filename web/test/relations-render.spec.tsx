@@ -319,7 +319,7 @@ describe('profile 引用與交流', () => {
   test('mentions years apart are "both ways" with their own dates, never a same-time exchange', async () => {
     const $ = await renderProfile(profile());
     const body = part($, 'relations-body');
-    const mutual = body.find('small').filter((_, el) => $(el).text() === '對方也曾提及');
+    const mutual = body.find('span[title]').filter((_, el) => $(el).text() === '對方也曾提及');
     expect(mutual.length).toBe(2);
     expect(mutual.first().attr('title')).toContain('不代表同時期互相回應');
     // The incoming edge from 丙 carries its 2019 date; the outgoing one its 2026 date.

@@ -1,12 +1,28 @@
 'use client';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import BlogIcon from '@/components/BlogIcon';
+import { filterChipClass } from '@/components/FilterChips';
+import RelativeTime from '@/components/RelativeTime';
+import StateNotice from '@/components/StateNotice';
 import TableScroller from '@/components/TableScroller';
 import { adminGet, safeAdminLink } from '@/lib/admin-client';
 import { taipei } from '@/lib/api';
 import { type RobotsStatus, robotsLabel, robotsTone } from '@/lib/robots';
 import { table } from '@/lib/table-styles';
-import { button, Evidence, input, Pager, primary, type RunAction, useAdminPaging } from './shared';
+import {
+  button,
+  danger,
+  Evidence,
+  input,
+  LoadFailed,
+  Loading,
+  Pager,
+  primary,
+  type RunAction,
+  rowButton,
+  Tick,
+  useAdminPaging,
+} from './shared';
 
 type Candidate = {
   id: number;
@@ -129,9 +145,6 @@ function EvidenceSummary({ value }: { value: unknown }) {
   );
 }
 
-const chip = (active: boolean) =>
-  `whitespace-nowrap rounded-full px-3 py-1 ${active ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300'}`;
-
 export default function Candidates({ run, busy }: { run: RunAction; busy: boolean }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState({ q: '', status: 'candidate' });
@@ -152,6 +165,8 @@ export default function Candidates({ run, busy }: { run: RunAction; busy: boolea
       setSelected([]);
     } catch (e) {
       setData(null);
+      // Rows that are no longer on screen must not stay actionable.
+      setSelected([]);
       setError(e instanceof Error ? e.message : '候選載入失敗。');
     } finally {
       setLoading(false);
@@ -181,7 +196,7 @@ export default function Candidates({ run, busy }: { run: RunAction; busy: boolea
               key={value}
               type="button"
               aria-pressed={filter.status === value}
-              className={chip(filter.status === value)}
+              className={filterChipClass(filter.status === value)}
               onClick={() => {
                 paging.reset();
                 setFilter((f) => ({ ...f, status: value }));
@@ -217,44 +232,60 @@ export default function Candidates({ run, busy }: { run: RunAction; busy: boolea
       </div>
       {pending ? (
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          勾選後寫下原因再處理，每批最多 25 筆。「驗證」重新抓首頁與 RSS 更新證據；「核准」仍要通過來源身分、RSS
+          勾選候選後會出現處理列，寫下原因再處理，每批最多 25 筆。「驗證」重新抓首頁與 RSS 更新證據；「核准」仍要通過來源身分、RSS
           與爬取安全檢查；「拒絕」不會移除已收錄的部落格。
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
-          {error}
-        </p>
-      ) : null}
-      {loading && !data ? (
-        <p role="status">載入候選中…</p>
+        <LoadFailed title="候選清單暫時無法載入" reason={error} onRetry={() => void load()} />
+      ) : loading && !data ? (
+        <Loading>載入候選中…</Loading>
+      ) : !rows.length ? (
+        <StateNotice
+          title={filter.q ? `沒有符合「${filter.q}」的候選` : pending ? '沒有待判定的候選' : '這裡還沒有候選'}
+          extra={
+            filter.q ? (
+              <button
+                type="button"
+                className={primary}
+                onClick={() => {
+                  setQuery('');
+                  paging.reset();
+                  setFilter((f) => ({ ...f, q: '' }));
+                }}
+              >
+                清除搜尋
+              </button>
+            ) : undefined
+          }
+        >
+          {filter.q ? '換個名稱或網址的一部分試試。' : pending ? '新發現的部落格會自動排進來。' : '處理過的候選會列在這裡。'}
+        </StateNotice>
       ) : (
         <TableScroller card label="候選來源表格，可左右捲動">
-          <table aria-busy={loading} className={`w-full min-w-[56rem] whitespace-nowrap text-sm ${loading ? 'opacity-60' : ''}`}>
+          <table aria-busy={loading} className={`w-full whitespace-nowrap sm:min-w-[56rem] text-sm ${loading ? 'opacity-60' : ''}`}>
             <thead className="bg-(--table-head-bg) text-left text-xs text-zinc-600 dark:text-zinc-400">
               <tr>
                 {pending ? (
                   <th scope="col" className={`${table.cell} w-10`}>
-                    <input
-                      type="checkbox"
-                      aria-label="選取本頁"
-                      className="h-4 w-4"
-                      checked={rows.length > 0 && selected.length === rows.length}
-                      disabled={busy || !rows.length}
-                      onChange={(e) => setSelected(e.target.checked ? rows.map((c) => c.id) : [])}
+                    <Tick
+                      label="選取本頁"
+                      checked={selected.length === rows.length}
+                      disabled={busy}
+                      onChange={(on) => setSelected(on ? rows.map((c) => c.id) : [])}
                     />
                   </th>
                 ) : null}
                 <th scope="col" className={table.cell}>
                   候選
                 </th>
-                <th scope="col" className={table.cell}>
+                <th scope="col" className={`${table.cell} max-sm:hidden`}>
                   發現來源
                 </th>
-                <th scope="col" className={table.cell}>
+                <th scope="col" className={`${table.cell} max-sm:hidden`}>
                   robots.txt
                 </th>
-                <th scope="col" className={table.cell}>
+                <th scope="col" className={`${table.cell} max-sm:hidden`}>
                   發現時間
                 </th>
                 <th scope="col" className={`${table.cell} text-right`}>
@@ -273,13 +304,11 @@ export default function Candidates({ run, busy }: { run: RunAction; busy: boolea
                     <tr className={`${table.row} ${checked ? 'bg-brand-50/60 dark:bg-brand-950/40' : ''}`}>
                       {pending ? (
                         <td className={table.cell}>
-                          <input
-                            type="checkbox"
-                            aria-label={`選取 ${c.name || c.url}`}
-                            className="h-4 w-4"
+                          <Tick
+                            label={`選取 ${c.name || c.url}`}
                             checked={checked}
                             disabled={busy}
-                            onChange={(e) => setSelected((ids) => (e.target.checked ? [...ids, c.id] : ids.filter((id) => id !== c.id)))}
+                            onChange={(on) => setSelected((ids) => (on ? [...ids, c.id] : ids.filter((id) => id !== c.id)))}
                           />
                         </td>
                       ) : null}
@@ -287,7 +316,7 @@ export default function Candidates({ run, busy }: { run: RunAction; busy: boolea
                         <div className="flex items-center gap-2">
                           <BlogIcon media={`candidate-${c.id}`} title={c.name || host(c.url)} size={20} />
                           <div className="min-w-0">
-                            <div className="max-w-72 truncate font-medium" title={`#${c.id}`}>
+                            <div className="max-w-[11.5rem] truncate sm:max-w-72 font-medium" title={`#${c.id}`}>
                               {c.name || host(c.url)}
                             </div>
                             {link ? (
@@ -295,18 +324,28 @@ export default function Candidates({ run, busy }: { run: RunAction; busy: boolea
                                 href={link}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="block max-w-72 truncate text-xs text-brand-700 hover:underline dark:text-brand-400"
+                                className="block max-w-[11.5rem] truncate sm:max-w-72 text-xs text-brand-700 hover:underline dark:text-brand-400"
                                 title={c.url}
                               >
                                 {c.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}
                               </a>
                             ) : (
-                              <span className="block max-w-72 truncate text-xs text-zinc-500">{c.url}</span>
+                              <span className="block max-w-[11.5rem] truncate sm:max-w-72 text-xs text-zinc-500">{c.url}</span>
                             )}
+                            {/* Phones: the hidden columns' facts, so nothing needs a sideways scroll. */}
+                            <p className="whitespace-normal text-xs leading-5 text-zinc-600 sm:hidden dark:text-zinc-400">
+                              {SOURCES[c.sourceType] ?? c.sourceType} · <RelativeTime value={c.discoveredAt} />
+                              {from ? (
+                                <a href={from} target="_blank" rel="noopener noreferrer" className="block break-all underline">
+                                  {c.sourceUrl?.replace(/^https?:\/\/(www\.)?/, '')}
+                                </a>
+                              ) : null}
+                              <span className={`block ${robotsTone[robots.tone]}`}>robots.txt {robots.label}</span>
+                            </p>
                           </div>
                         </div>
                       </td>
-                      <td className={`${table.cell} text-xs`}>
+                      <td className={`${table.cell} text-xs max-sm:hidden`}>
                         <div>{SOURCES[c.sourceType] ?? c.sourceType}</div>
                         {from ? (
                           <a
@@ -320,20 +359,20 @@ export default function Candidates({ run, busy }: { run: RunAction; busy: boolea
                           </a>
                         ) : null}
                       </td>
-                      <td className={`${table.cell} text-xs ${robotsTone[robots.tone]}`}>
+                      <td className={`${table.cell} text-xs max-sm:hidden ${robotsTone[robots.tone]}`}>
                         <span className="block max-w-32 truncate" title={robots.title}>
                           {robots.label}
                         </span>
                       </td>
-                      <td className={`${table.cell} text-xs tabular-nums text-zinc-500`}>{taipei(c.discoveredAt)}</td>
+                      <td className={`${table.cell} text-xs tabular-nums text-zinc-500 max-sm:hidden`}>{taipei(c.discoveredAt)}</td>
                       <td className={`${table.cell} text-right`}>
                         <button
                           type="button"
                           aria-expanded={open === c.id}
-                          className="text-xs text-zinc-600 hover:text-brand-700 hover:underline dark:text-zinc-400"
+                          className={rowButton}
                           onClick={() => setOpen(open === c.id ? null : c.id)}
                         >
-                          {open === c.id ? '收起證據' : '查看證據'}
+                          {open === c.id ? '收起' : '查看'}
                         </button>
                       </td>
                     </tr>
@@ -348,41 +387,44 @@ export default function Candidates({ run, busy }: { run: RunAction; busy: boolea
                   </Fragment>
                 );
               })}
-              {!rows.length ? (
-                <tr>
-                  <td colSpan={pending ? 6 : 5} className="px-3 py-8 text-center text-zinc-500">
-                    沒有符合條件的候選。
-                  </td>
-                </tr>
-              ) : null}
             </tbody>
           </table>
         </TableScroller>
       )}
-      {pending && data ? (
-        // Stays in view while rows are being ticked further up a long page.
-        <div className="sticky bottom-0 z-20 flex flex-wrap items-end gap-2 border-t border-zinc-200 bg-white/95 py-3 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
-          <label className="min-w-64 flex-1 text-sm">
-            處理原因（必填，會留在稽核紀錄）
-            <input className={input} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
-          </label>
-          {[
-            ['verify', '驗證'],
-            ['approve', '核准'],
-            ['reject', '拒絕'],
-          ].map(([action, label]) => (
-            <button
-              type="button"
-              key={action}
-              className={action === 'approve' ? primary : button}
-              disabled={busy || !selected.length || !note.trim()}
-              onClick={() => void act(action)}
-            >
-              {label}
-              {selected.length ? ` ${selected.length} 筆` : ''}
+      {pending && data && selected.length ? (
+        // Appears with the first tick and stays in view while more rows are ticked; before that it only covered the list.
+        <section
+          aria-label="處理勾選的候選"
+          className="sticky bottom-3 z-20 space-y-3 rounded-2xl border border-zinc-300 bg-white p-4 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
+        >
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <p role="status" className="font-semibold">
+              已勾選 {selected.length} 筆
+            </p>
+            <button type="button" className={rowButton} disabled={busy} onClick={() => setSelected([])}>
+              清除勾選
             </button>
-          ))}
-        </div>
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <label className="min-w-0 flex-1 text-sm">
+              處理原因（必填，會留在稽核紀錄）
+              <input className={input} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
+            </label>
+            <div className="grid grid-cols-3 gap-2 sm:flex">
+              {(
+                [
+                  ['verify', '驗證', button],
+                  ['approve', '核准', primary],
+                  ['reject', '拒絕', danger],
+                ] as const
+              ).map(([action, label, look]) => (
+                <button type="button" key={action} className={look} disabled={busy || !note.trim()} onClick={() => void act(action)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
       ) : null}
       {data ? <Pager key={`${filter.status}:${filter.q}`} nextCursor={data.nextCursor} paging={paging} busy={busy || loading} /> : null}
       {result ? <Evidence value={result} label="本批處理結果（含未通過或延後原因）" /> : null}
