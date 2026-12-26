@@ -100,3 +100,24 @@ test('the 待查清單 has its own 新增部落格 box, reachable as /queue/#add
   expect(html).toContain('placeholder="部落格網址，例如 example.com"');
   expect(html).toMatch(/<button type="submit" disabled=""[^>]*>檢查<\/button>/);
 });
+
+test('the 待查清單 offers a retry when it cannot be read and a way out when nothing matches', () => {
+  const failed = renderToString(<BlogQueueView status="error" queue={null} />);
+  expect(failed).toContain('role="alert"');
+  expect(failed).toContain('重新載入');
+  const none = renderToString(
+    <BlogQueueView
+      status="ready"
+      queue={{
+        filters: { q: 'zz.example', state: '', source: '', page: 1, sort: 'added', dir: 'desc' },
+        pagination: { page: 1, pages: 1, total: 0 },
+        states: { waiting: 0, failed: 0, listed: 0, rejected: 0 },
+        sources: {},
+        items: [],
+      }}
+    />,
+  );
+  expect(none).toContain('待查清單裡沒有「zz.example」');
+  expect(none).toContain('href="/blogs/?q=zz.example"');
+  expect(none).toContain('href="/queue/"');
+});

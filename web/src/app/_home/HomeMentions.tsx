@@ -95,7 +95,7 @@ export function MentionCardView({ card }: { card: MentionCard }) {
                 <span aria-hidden="true">→</span>
                 <Link {...blogLink(t.targetBlogSlug, t.targetBlogCanonicalPath)} className={styles.mentionChip}>
                   <BlogIcon media={t.targetBlogSlug} iconUrl={t.targetIconUrl} title={t.targetBlogName} />
-                  {t.targetBlogName}
+                  <span className={styles.mentionChipName}>{t.targetBlogName}</span>
                 </Link>
               </p>
               <MentionQuote mention={t} />

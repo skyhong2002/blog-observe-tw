@@ -9,8 +9,10 @@ import ArticleThumbnail from '@/components/ArticleThumbnail';
 import BlogIcon from '@/components/BlogIcon';
 import FooterMethod from '@/components/FooterMethod';
 import Link from '@/components/NoPrefetchLink';
+import ReloadButton from '@/components/public/ReloadButton';
 import RelativeTime from '@/components/RelativeTime';
 import SectionTabs from '@/components/SectionTabs';
+import StateNotice from '@/components/StateNotice';
 import { VocabularySummary } from '@/components/VocabularyNotice';
 import { displayTitle, taipei } from '@/lib/api';
 import { externalHref } from '@/lib/images';
@@ -69,9 +71,11 @@ function ArticleRow({
 /** The row's blog: its site icon (the local /favicons/ mark) before its name, as in ArticleListItem. */
 function RowBlog({ slug, canonicalPath, name }: { slug: string; canonicalPath?: string; name: string }) {
   return (
-    <Link {...blogLink(slug, canonicalPath)} className="inline-flex items-center gap-1.5 align-middle">
+    <Link {...blogLink(slug, canonicalPath)} className="inline-flex min-w-0 items-center gap-1.5">
       <BlogIcon media={slug} title={name} size={16} />
-      {name}
+      <span className="truncate" title={name}>
+        {name}
+      </span>
     </Link>
   );
 }
@@ -150,12 +154,12 @@ function HistoryList({ history }: { history: Pick<TopicHistory, 'articles'> }) {
       {historyRows(history).map((a) => (
         <ArticleRow key={a.id} url={a.url} title={a.title} imageUrl={a.imageUrl}>
           <ArticleTitle url={a.url} title={a.title} />
-          <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+          <p className="mt-2 flex min-w-0 items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
             <RowBlog slug={a.blogSlug} canonicalPath={a.blogCanonicalPath} name={a.blogName} />
             {a.publishedAt ? (
               <>
-                {' '}
-                · <RelativeTime value={a.publishedAt} />
+                <span aria-hidden="true">·</span>
+                <RelativeTime value={a.publishedAt} />
               </>
             ) : null}
           </p>
@@ -217,7 +221,7 @@ function HistoryMore({ id, days, cursor }: { id: string; days: Period; cursor: s
 function TopicHistorySection({ id, days, history }: { id: string; days: Period; history: TopicHistory }) {
   const summary = historySummary(history);
   return (
-    <section>
+    <section className="min-w-0">
       <h2 className="font-semibold">過去觀測到的文章</h2>
       <p role="note" className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
         近 {days} 天沒有新文章。
@@ -314,14 +318,15 @@ export default function TopicDetailView({
             </div>
           ) : (
             <div className="grid gap-5 lg:grid-cols-[1fr_2fr]">
-              <section>
+              <section className="min-w-0">
                 <h2 className="font-semibold">相關文章</h2>
                 <ul className="mt-3 divide-y divide-zinc-200 dark:divide-zinc-800">
                   {data.articles.map((a) => (
                     <ArticleRow key={a.id} url={a.url} title={a.title} imageUrl={a.imageUrl}>
                       <ArticleTitle url={a.url} title={a.title} />
-                      <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-                        <RowBlog slug={a.blogSlug} canonicalPath={a.blogCanonicalPath} name={a.blogName} /> ·{' '}
+                      <p className="mt-2 flex min-w-0 items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                        <RowBlog slug={a.blogSlug} canonicalPath={a.blogCanonicalPath} name={a.blogName} />
+                        <span aria-hidden="true">·</span>
                         <RelativeTime value={a.publishedAt} />
                       </p>
                     </ArticleRow>
@@ -343,9 +348,9 @@ export default function TopicDetailView({
           正在載入近 {days} 天的話題資料…
         </p>
       ) : (
-        <p role="alert" className="text-sm text-zinc-700 dark:text-zinc-300">
-          目前無法讀取此話題。
-        </p>
+        <StateNotice tone="error" title="這個話題暫時無法載入" extra={<ReloadButton />}>
+          伺服器這次沒有回應。重新載入通常就能解決，或先換一個期間看看。
+        </StateNotice>
       )}
       <FooterMethod
         page

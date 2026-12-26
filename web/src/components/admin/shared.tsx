@@ -1,13 +1,62 @@
 'use client';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
+import PendingRows from '@/components/PendingRows';
+import StateNotice, { stateActionClass } from '@/components/StateNotice';
 import { safeAdminLink } from '@/lib/admin-client';
 export const input =
-  'mt-1 min-h-11 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100';
-export const button =
-  'min-h-11 rounded-md border border-zinc-300 px-4 py-2 text-sm hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800';
-export const primary = `${button} bg-brand-700 text-white hover:bg-brand-800 dark:bg-brand-700 dark:hover:bg-brand-800`;
+  'mt-1 min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base text-zinc-900 sm:text-sm disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100';
+// The site's own pill buttons (StateNotice.tsx), so the console and the public pages share one set.
+const disabled = 'justify-center disabled:cursor-not-allowed disabled:opacity-50';
+export const button = `${stateActionClass()} ${disabled}`;
+export const primary = `${stateActionClass(true)} ${disabled}`;
+export const danger = `${button} text-red-700! hover:border-red-600! dark:text-red-400!`;
+/** A table header's sort button, and a row's small text button: 40px tall on phones. */
+export const rowButton =
+  'inline-flex min-h-10 items-center text-xs text-brand-700 hover:underline disabled:opacity-50 sm:min-h-8 dark:text-brand-400';
+/** A checkbox whose whole cell can be tapped. */
+export function Tick(props: { label: string; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className="-m-2 flex size-10 cursor-pointer items-center justify-center">
+      <input
+        type="checkbox"
+        aria-label={props.label}
+        className="size-4 accent-brand-700"
+        checked={props.checked}
+        disabled={props.disabled}
+        onChange={(e) => props.onChange(e.target.checked)}
+      />
+    </label>
+  );
+}
+/** A read in flight: what is loading, then the rows it will fill. */
+export function Loading({ children }: { children: ReactNode }) {
+  return (
+    <div className="space-y-3">
+      <p role="status" className="text-sm text-zinc-600 dark:text-zinc-400">
+        {children}
+      </p>
+      <PendingRows />
+    </div>
+  );
+}
+/** A failed read, with the reason and a retry in place. */
+export function LoadFailed({ title, reason, onRetry }: { title: string; reason: string; onRetry: () => void }) {
+  return (
+    <StateNotice
+      tone="error"
+      title={title}
+      extra={
+        <button type="button" className={primary} onClick={onRetry}>
+          重新載入
+        </button>
+      }
+    >
+      {reason}
+    </StateNotice>
+  );
+}
 export type RunAction = (path: string, body: unknown) => Promise<unknown>;
-export function External({ url, children }: { url?: string | null; children?: React.ReactNode }) {
+export function External({ url, children }: { url?: string | null; children?: ReactNode }) {
   const safe = safeAdminLink(url);
   return safe ? (
     <a className="break-all text-brand-700 underline dark:text-brand-400" href={safe} target="_blank" rel="noopener noreferrer">
@@ -27,7 +76,7 @@ export function Evidence({ value, label = '原始證據', open = false }: { valu
   const text = JSON.stringify(data ?? null, null, 2);
   return (
     <details className="text-xs" open={open}>
-      <summary className="min-h-8 cursor-pointer py-2 text-zinc-600 dark:text-zinc-400">{label}</summary>
+      <summary className="min-h-10 cursor-pointer py-3 text-zinc-600 dark:text-zinc-400">{label}</summary>
       <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded bg-zinc-100 p-3 dark:bg-zinc-950">
         {text.slice(0, 30000)}
       </pre>

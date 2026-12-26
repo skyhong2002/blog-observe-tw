@@ -1,12 +1,17 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import StateNotice from '@/components/StateNotice';
 
 /** The reason the gateway's /auth/google/callback sent the reader back here, if any. */
 export default function LoginError() {
   const error = useSearchParams().get('error');
-  if (!error) return null;
+  // The page is static HTML built without a query: showing the notice in the first browser render would not match it
+  // and React would throw the whole page away (#418), so it waits for hydration.
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
+  if (!hydrated || !error) return null;
   const cancelled = error === 'cancelled';
   return (
     <StateNotice tone={cancelled ? 'notice' : 'error'} role="status" title={cancelled ? '你取消了 Google 登入' : '登入沒有完成'}>

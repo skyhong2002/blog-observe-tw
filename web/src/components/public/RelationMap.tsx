@@ -292,8 +292,10 @@ function RelationDetails({ data }: { data: Relations }) {
               )}
             </section>
           ) : (
-            <details className="rounded-xl border border-zinc-300 p-4 dark:border-zinc-800">
-              <summary className="cursor-pointer text-sm font-medium">圖中連結明細（{data.edges.length} 條）</summary>
+            <details className="rounded-xl border border-zinc-300 px-4 py-2 dark:border-zinc-800">
+              <summary className="flex min-h-10 cursor-pointer items-center text-sm font-medium">
+                圖中連結明細（{data.edges.length} 條）
+              </summary>
               <ul className="mt-3 divide-y divide-zinc-200 dark:divide-zinc-800">{strongest.map(linkRow)}</ul>
             </details>
           )}

@@ -11,6 +11,7 @@ import BlogTrafficTrend from '@/components/BlogTrafficTrend';
 import { filterChipClass, filterRowClass } from '@/components/FilterChips';
 import Link from '@/components/NoPrefetchLink';
 import SortIndicator from '@/components/SortIndicator';
+import StateNotice, { stateActionClass } from '@/components/StateNotice';
 import TableScroller from '@/components/TableScroller';
 import TrafficSparkline from '@/components/TrafficSparkline';
 import { blogLink } from '@/lib/page-links';
@@ -186,7 +187,7 @@ export default function BlogTrafficComparison({ data, initial }: { data: Traffic
                 <button
                   type="button"
                   onClick={() => toggleCompare(blog.slug)}
-                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-zinc-300 px-2.5 text-xs hover:border-brand-700 dark:border-zinc-700 dark:hover:border-brand-400"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full border sm:min-h-8 border-zinc-300 px-2.5 text-xs hover:border-brand-700 dark:border-zinc-700 dark:hover:border-brand-400"
                   aria-label={`從比較移除${blog.name}`}
                 >
                   <BlogIcon media={blog.slug} title={blog.name} size={14} />
@@ -251,7 +252,7 @@ export default function BlogTrafficComparison({ data, initial }: { data: Traffic
             setPage(1);
           }}
           placeholder="搜尋部落格或網域"
-          className={`${control} w-44 max-w-full`}
+          className="min-h-10 w-full rounded-md border border-zinc-300 bg-zinc-50 px-3 text-base focus:border-brand-600 focus:outline-none sm:w-56 sm:text-sm dark:border-zinc-700 dark:bg-zinc-900"
         />
         <fieldset className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
           <legend className="sr-only">流量顯示方式</legend>
@@ -351,9 +352,13 @@ export default function BlogTrafficComparison({ data, initial }: { data: Traffic
                         title={`${blog.name} · ${blog.domain}`}
                       >
                         <BlogIcon media={blog.slug} title={blog.name} size={20} />
-                        <span className="flex min-w-0 items-baseline gap-2">
-                          <span className={`${table.leadText} font-medium text-brand-700 dark:text-brand-400`}>{blog.name}</span>
-                          <span className={`${table.leadExtra} ${table.leadText} shrink-[3] text-[11px] text-zinc-500 dark:text-zinc-400`}>
+                        <span className="flex min-w-0 items-baseline gap-2 max-sm:flex-col max-sm:gap-0">
+                          <span className={`${table.leadText} font-medium text-brand-700 sm:max-w-60 dark:text-brand-400`}>
+                            {blog.name}
+                          </span>
+                          <span
+                            className={`${table.leadExtra} ${table.leadText} shrink-[3] text-xs sm:max-w-32 text-zinc-500 dark:text-zinc-400`}
+                          >
                             {blog.domain}
                           </span>
                         </span>
@@ -422,10 +427,10 @@ export default function BlogTrafficComparison({ data, initial }: { data: Traffic
                     <span className="ml-1.5 tabular-nums text-zinc-500 dark:text-zinc-400">{fetched ?? '尚未取得'}</span>
                   </td>
                   <td className={`${table.cell} py-1.5`}>
-                    <label className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400">
+                    <label className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 text-xs text-zinc-600 sm:min-h-8 dark:text-zinc-400">
                       <input
                         type="checkbox"
-                        className="accent-brand-700"
+                        className="size-4 accent-brand-700"
                         checked={checked}
                         disabled={!canCompare}
                         onChange={() => toggleCompare(blog.slug)}
@@ -441,7 +446,28 @@ export default function BlogTrafficComparison({ data, initial }: { data: Traffic
             })}
           </tbody>
         </table>
-        {!shown.rows.length && <p className="p-8 text-center text-sm text-zinc-500 dark:text-zinc-400">沒有符合條件的部落格。</p>}
+        {!shown.rows.length && (
+          <div className="p-4">
+            <StateNotice
+              title={query ? `沒有符合「${query}」的部落格` : '沒有符合條件的部落格'}
+              extra={
+                <button
+                  type="button"
+                  className={stateActionClass(true)}
+                  onClick={() => {
+                    setQuery('');
+                    setState('');
+                    setPage(1);
+                  }}
+                >
+                  清除搜尋與篩選
+                </button>
+              }
+            >
+              這裡只列出使用獨立網域的部落格；換個名稱、網域或資料狀態試試。
+            </StateNotice>
+          </div>
+        )}
       </TableScroller>
       {shown.pages > 1 && (
         <nav aria-label="流量表分頁" className="flex items-center justify-between text-sm">

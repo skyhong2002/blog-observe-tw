@@ -87,19 +87,20 @@ export default function ArticleListItem({
               {article.description}
             </p>
           )}
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 text-[13px] leading-6 text-zinc-600 max-sm:leading-5 dark:text-zinc-400">
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 text-[13px] max-sm:flex-nowrap leading-6 text-zinc-600 max-sm:leading-5 dark:text-zinc-400">
             {showMedia && article.media && (
               <Link
                 {...blogLink(article.media, post.blogCanonicalPath)}
-                className="inline-flex items-center gap-1.5 font-medium text-brand-700 hover:underline dark:text-brand-400"
+                className="inline-flex min-w-0 items-center gap-1.5 font-medium text-brand-700 hover:underline dark:text-brand-400"
               >
                 <BlogIcon media={article.media} title={article.mediaTitle} />
-                {article.mediaTitle}
+                <span className="min-w-0 max-sm:truncate">{article.mediaTitle}</span>
               </Link>
             )}
             {article.publishedAt ? <RelativeTime value={article.publishedAt} /> : <span>發文日期不明</span>}
             {article.authors.length > 0 && <span className="max-w-40 truncate max-sm:hidden">{article.authors.join('、')}</span>}
-            {/* Phones: the title already opens the original; the host would take a line of its own. */}
+            {/* Reading happens on the author's site: phones say so with a short 原站 ↗, wider screens name the host. */}
+            <SourceLink url={article.url} className="!min-h-6 shrink-0 !text-[13px] sm:hidden" />
             <SourceLink url={article.url} showHost className="!min-h-6 !text-[13px] max-sm:hidden" />
           </div>
         </div>

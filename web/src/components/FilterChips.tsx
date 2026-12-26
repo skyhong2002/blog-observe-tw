@@ -1,3 +1,4 @@
+import ChipRow from './ChipRow';
 import Link from './NoPrefetchLink';
 
 // Ported from tag.observe.tw: values that narrow the list you are on are round chips;
@@ -31,9 +32,8 @@ export default function FilterChips({
   scroll?: boolean;
   className?: string;
 }) {
-  const oneLine = scroll ? 'max-sm:-mx-4 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-4 max-sm:[&>*]:shrink-0' : '';
-  return (
-    <nav aria-label={label} className={`${filterRowClass} ${oneLine} ${className}`}>
+  const content = (
+    <>
       {showLabel && <span className={filterLabelClass}>{label}</span>}
       {items.map((item) => (
         <Link
@@ -47,6 +47,15 @@ export default function FilterChips({
           {item.label}
         </Link>
       ))}
+    </>
+  );
+  return scroll ? (
+    <ChipRow label={label} current={items.find((item) => item.current)?.href ?? ''} className={`${filterRowClass} ${className}`}>
+      {content}
+    </ChipRow>
+  ) : (
+    <nav aria-label={label} className={`${filterRowClass} ${className}`}>
+      {content}
     </nav>
   );
 }

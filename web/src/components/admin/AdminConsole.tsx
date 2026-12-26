@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import StateNotice from '@/components/StateNotice';
 import { AdminApiError, AdminWriter, adminGet } from '@/lib/admin-client';
 import Accounts from './Accounts';
 import AdminTabs, { ADMIN_SECTIONS, type AdminSection } from './AdminTabs';
@@ -7,7 +8,7 @@ import Audits from './Audits';
 import Blogs from './Blogs';
 import Candidates from './Candidates';
 import Overrides from './Overrides';
-import { button, Evidence, primary, type RunAction } from './shared';
+import { button, Evidence, Loading, primary, type RunAction } from './shared';
 
 const labels: Record<string, string> = {
   approved: '已核准',
@@ -44,6 +45,9 @@ export default function AdminConsole({ section }: { section: AdminSection }) {
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState('');
   const [loginNeeded, setLoginNeeded] = useState(false);
+  const [forbidden, setForbidden] = useState(false);
+  /** The page's own token expired (signed in again elsewhere): the account is fine, a new session is enough. */
+  const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
@@ -55,6 +59,8 @@ export default function AdminConsole({ section }: { section: AdminSection }) {
     setCsrf('');
     setAuthError('');
     setLoginNeeded(false);
+    setForbidden(false);
+    setStale(false);
     try {
       const session = await adminGet<{ csrfToken: string }>('/api/admin/session');
       if (typeof session.csrfToken !== 'string' || !session.csrfToken) throw Error('管理工作階段無法建立。');
@@ -62,6 +68,7 @@ export default function AdminConsole({ section }: { section: AdminSection }) {
     } catch (e) {
       setAuthError(e instanceof Error ? e.message : '管理入口暫時無法讀取。');
       setLoginNeeded(e instanceof AdminApiError && e.status === 401);
+      setForbidden(e instanceof AdminApiError && e.status === 403 && e.code !== 'csrf_required');
     } finally {
       setLoading(false);
     }
@@ -89,6 +96,8 @@ export default function AdminConsole({ section }: { section: AdminSection }) {
         setCsrf('');
         setAuthError(text);
         setLoginNeeded(e.status === 401);
+        setForbidden(e.status === 403 && e.code !== 'csrf_required');
+        setStale(e.code === 'csrf_required');
       }
       throw e;
     } finally {
@@ -104,29 +113,43 @@ export default function AdminConsole({ section }: { section: AdminSection }) {
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{intro}所有異動都留有稽核紀錄。</p>
       </header>
       {loading ? (
-        <p role="status">確認管理員工作階段中…</p>
+        <Loading>確認管理員工作階段中…</Loading>
       ) : authError ? (
-        <section className="space-y-3">
-          <p role="alert">{authError}</p>
-          <div className="flex flex-wrap gap-3">
-            {loginNeeded ? (
-              <a className={primary} href={`/auth/google?next=${encodeURIComponent(href)}`}>
-                登入管理員帳號
+        <StateNotice
+          tone={loginNeeded ? 'notice' : 'error'}
+          role="alert"
+          title={
+            loginNeeded
+              ? '需要登入管理員帳號'
+              : forbidden
+                ? '這個帳號不能使用管理後台'
+                : stale
+                  ? '這一頁的驗證資訊已過期'
+                  : '管理後台暫時無法使用'
+          }
+          extra={
+            <div className="flex flex-wrap gap-2 pt-1">
+              {loginNeeded ? (
+                <a className={primary} href={`/auth/google?next=${encodeURIComponent(href)}`}>
+                  登入管理員帳號
+                </a>
+              ) : null}
+              <button type="button" className={loginNeeded ? button : primary} onClick={() => void initialize()}>
+                重新確認權限
+              </button>
+              <a className={button} href="/">
+                回到首頁
               </a>
-            ) : null}
-            <button type="button" className={button} onClick={() => void initialize()}>
-              重新確認權限
-            </button>
-            <a className={button} href="/">
-              回到首頁
-            </a>
-          </div>
-        </section>
+            </div>
+          }
+        >
+          {authError}
+        </StateNotice>
       ) : csrf ? (
         <>
           {message ? (
             <div
-              className={`space-y-1 text-sm ${failed ? 'text-red-700 dark:text-red-400' : 'text-zinc-700 dark:text-zinc-300'}`}
+              className={`space-y-1 rounded-xl border px-4 py-3 text-sm ${failed ? 'border-red-300 bg-red-50 text-red-800 dark:border-red-900/70 dark:bg-red-950/40 dark:text-red-200' : 'border-brand-300 bg-brand-50 text-zinc-800 dark:border-brand-800 dark:bg-brand-950/40 dark:text-zinc-200'}`}
               role={failed ? 'alert' : 'status'}
               aria-live="polite"
             >

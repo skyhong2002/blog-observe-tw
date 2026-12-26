@@ -392,7 +392,7 @@ describe('/tech/ baseline', () => {
     expect(statusChip($, '有辨識').text()).toBe('有辨識 0（—）');
     expect(card($, '本次讀取').text()).toContain('已全部讀取');
     expect(blogRows($).length).toBe(0);
-    expect($('main').text()).toContain('沒有符合條件的部落格。');
+    expect($('main').text()).toContain('還沒有技術觀測資料');
     expect($('span[role="status"]').text()).toBe('共 0 個部落格符合');
     expect($('[role="alert"]').length).toBe(0);
     // No technologies: the ranking table is left out, with no "nothing recognized" sentence.
@@ -450,12 +450,12 @@ describe('/tech/ query views', () => {
       publicJson.load = state;
       const $ = render(<TechStatsFromUrl baseline={stats()} />);
       const alert = $('[role="alert"]');
-      expect(alert.text()).toBe('技術統計暫時無法載入，請稍後再試。重新載入');
+      expect(alert.text()).toContain('技術統計暫時無法載入');
       // "Not a zero" is said once, in the method block, not in the alert.
       expect(methodBlocks($).text()).toContain('留白或載入失敗都不表示沒有收錄、沒有符合的結果或數量為 0');
       expect(alert.find('button').text()).toBe('重新載入');
       expect(blogTable($).length).toBe(0);
-      expect($('main p').filter((_, element) => $(element).text() === '沒有符合條件的部落格。').length).toBe(0);
+      expect($('main h2').filter((_, element) => $(element).text() === '沒有符合條件的部落格').length).toBe(0);
       expectOneBlock($);
     });
   }
@@ -497,7 +497,7 @@ describe('/tech/ server page and its switches', () => {
     gateway.answer = () => Promise.resolve(null);
     const $ = render(await TechPage());
     expect(gateway.paths).toEqual(['/api/tech']);
-    expect($('[role="alert"]').text()).toBe('技術觀測資料目前沒有開放讀取。');
+    expect($('[role="alert"]').text()).toContain('技術觀測資料目前沒有開放讀取');
     expect(blogTable($).length).toBe(0);
     // No counts outside the method block (whose general note mentions 0 as what a blank does not mean).
     expect(outsideText($)).not.toMatch(/\d/);

@@ -83,8 +83,8 @@ export default function SourceProfile({
           </p>
           <BlogTagLine state={blog.genreState} tagsUrl={blog.tagsUrl} />
         </div>
-        <dl className="flex gap-5 text-right sm:gap-7">
-          <div>
+        <dl className="flex gap-5 sm:gap-7 sm:text-right">
+          <div className="max-sm:flex max-sm:items-baseline max-sm:gap-2">
             {/* The blog's whole collection; 本頁收錄 (the 50 listed) read like its total (1,011 for wiwi.blog). */}
             <dt className="text-xs text-zinc-600 dark:text-zinc-400">{blog.postCount === undefined ? '本頁收錄' : '收錄文章'}</dt>
             <dd className="mt-0.5 text-xl font-semibold tabular-nums">

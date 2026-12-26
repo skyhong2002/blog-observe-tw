@@ -6,6 +6,7 @@ import BlogTrafficComparison from '@/components/BlogTrafficComparison';
 import BlogTrafficProfile from '@/components/BlogTrafficProfile';
 import FooterMethod, { methodHeading } from '@/components/FooterMethod';
 import TrafficComparisonFromUrl from '@/components/public/TrafficComparisonFromUrl';
+import StateNotice from '@/components/StateNotice';
 import { publicJson } from '@/lib/public-api';
 import { PublicGatewayError, unavailableRead } from '@/lib/public-read';
 import { COMPARE_LIMIT, normalizeTraffic } from '@/lib/traffic';
@@ -46,9 +47,9 @@ export default async function SimilarwebTraffic({ slug, compact = false }: { slu
   if (!data.blogs.length)
     return (
       <>
-        <p className="rounded-xl border border-zinc-300 p-6 text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
-          目前沒有可列出流量的已核准部落格。
-        </p>
+        <StateNotice tone="notice" title="還沒有可列出的流量" actions={[{ href: '/blogs/', label: '逛部落格目錄', primary: true }]}>
+          只有使用獨立網域、已收錄的部落格才有整個網域的流量估算；取得估計後會列在這裡。
+        </StateNotice>
         <FooterMethod page notes={notes} />
       </>
     );

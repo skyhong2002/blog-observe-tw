@@ -43,7 +43,7 @@ export default function TagExplorerView({
             <Link
               href={`/tags/?tag=${encodeURIComponent(t.slug)}`}
               aria-current={current ? 'page' : undefined}
-              className={`inline-flex min-h-10 items-baseline gap-1.5 rounded-full border px-3.5 py-2 leading-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${weight > 0.5 ? 'text-base font-medium' : 'text-sm'} ${
+              className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 py-2 leading-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${weight > 0.5 ? 'text-base font-medium' : 'text-sm'} ${
                 current
                   ? 'border-brand-700 bg-brand-700 text-white'
                   : 'border-zinc-200 bg-white text-zinc-800 hover:border-brand-600 hover:text-brand-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-brand-400 dark:hover:text-brand-300'

@@ -68,7 +68,19 @@
 | `not-found` | `/no-such-page/` | 404 | — |
 
 **authors**：`/authors/` 在 main 已退役，永久轉址到 `/blogs/`（作者數顯示在目錄、作者名顯示在各部落格頁），截圖等同 `blogs`，所以不另列狀態；作者資訊的呈現由 `blogs`、`blog` 涵蓋。
-**admin** 不在範圍。
+**admin** 不在這份清單的範圍，見下方全產品清單。
+
+## 全產品清單（虛構資料）
+
+`tools/fixture-states.mjs` 是全產品 73 個狀態的清單，涵蓋上表沒有的 `/mentions/`、`/queue/`、`/traffic/`、`/tech/`、`/api/`、`/my/sites/`、`/observe/opt-out/` 與 `/admin/*`。資料全為虛構，不需要快照，也不連外：
+
+```bash
+T=docs/design-review/tools
+$T/fixture-build.sh <commit> <name>      # 等本機空閒才建置，記憶體上限 4 GB
+$T/fixture-serve.sh <name>               # gateway 18491、網站 18492；stop 結束
+CHROME=<瀏覽器> node $T/fixture-flows.mjs http://127.0.0.1:18492 http://127.0.0.1:18491
+CHROME=<瀏覽器> node $T/fixture-capture.mjs http://127.0.0.1:18492 http://127.0.0.1:18491 <輸出資料夾> [ID 規則]
+```
 
 ## 參考對手
 

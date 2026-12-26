@@ -7,6 +7,8 @@ import type { GenreState } from '../../../app/src/blog-genres/resolve.ts';
 // where tags are voted on and added. Nothing else on the line: no sources, counts or sign-in text (user rule).
 export default function BlogTagLine({ state, tagsUrl }: { state?: GenreState; tagsUrl?: string | null }) {
   const shown = state?.status === 'ready' ? state.items.filter((item) => item.visible) : null;
+  // Tags not read yet and no page to edit them on: no bare 標籤 label with nothing after it.
+  if (!shown && !tagsUrl) return null;
   const domain = tagsUrl ? new URL(tagsUrl).pathname.split('/')[2] : null;
   return (
     <nav className={`${filterRowClass} mt-2`} aria-label="標籤">

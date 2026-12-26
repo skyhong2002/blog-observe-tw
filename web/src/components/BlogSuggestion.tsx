@@ -90,17 +90,35 @@ export default function BlogSuggestion({ query }: { query: string }) {
   const address = looksLikeAddress(query) ? query.trim() : '';
   const [state, setState] = useState<State | null>(null);
   const [showActions, setShowActions] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is the retry trigger.
   useEffect(() => {
     setState(null);
+    setFailed(false);
     setShowActions(false);
     if (!address) return;
     const controller = new AbortController();
     fetch(`/api/blog-suggestions?url=${encodeURIComponent(address)}`, { cache: 'no-store', credentials: 'omit', signal: controller.signal })
-      .then((response) => (response.ok ? (response.json() as Promise<State>) : null))
-      .then((value) => value && setState(value))
-      .catch(() => undefined);
+      .then((response) => {
+        if (!response.ok) throw new Error();
+        return response.json() as Promise<State>;
+      })
+      .then(setState)
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
     return () => controller.abort();
-  }, [address]);
+  }, [address, attempt]);
+  if (failed)
+    return (
+      <p role="alert" className="mt-3 text-red-700 dark:text-red-400">
+        暫時無法檢查這個網址。
+        <button type="button" className="min-h-10 px-1 font-medium underline sm:min-h-0" onClick={() => setAttempt((n) => n + 1)}>
+          再試一次
+        </button>
+      </p>
+    );
   if (!state) return null;
   // Sign-in disabled on this server: there is no way to add, so only collected/queued states are said.
   if (state.state === 'new' && session && !session.enabled) return null;
@@ -127,6 +145,8 @@ export function BlogSubmitForm({ initialAddress = '' }: { initialAddress?: strin
   const initial = looksLikeAddress(initialAddress) ? initialAddress : '';
   const [text, setText] = useState(initial);
   const [asked, setAsked] = useState(initial);
+  // Pressing 檢查 again asks again, also for the same address.
+  const [submitted, setSubmitted] = useState(0);
   const invalid = asked !== '' && !looksLikeAddress(asked);
   return (
     <section
@@ -142,6 +162,7 @@ export function BlogSubmitForm({ initialAddress = '' }: { initialAddress?: strin
         onSubmit={(event) => {
           event.preventDefault();
           setAsked(text.trim());
+          setSubmitted((n) => n + 1);
         }}
       >
         <label htmlFor="add-blog-url" className="sr-only">
@@ -172,7 +193,7 @@ export function BlogSubmitForm({ initialAddress = '' }: { initialAddress?: strin
         </p>
       ) : asked ? (
         <div className="text-zinc-700 dark:text-zinc-300">
-          <BlogSuggestion key={asked} query={asked} />
+          <BlogSuggestion key={submitted} query={asked} />
         </div>
       ) : null}
     </section>

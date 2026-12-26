@@ -14,6 +14,7 @@ import MethodLink from '@/components/MethodLink';
 import Link from '@/components/NoPrefetchLink';
 import ReloadButton from '@/components/public/ReloadButton';
 import SearchBox from '@/components/SearchBox';
+import StateNotice from '@/components/StateNotice';
 import TableScroller from '@/components/TableScroller';
 import { taipei } from '@/lib/api';
 import { blogLink } from '@/lib/page-links';
@@ -340,7 +341,31 @@ export default function TechStatsView({
         </div>
         {ignored && <p className={`text-xs ${muted}`}>網址中有無法辨識的篩選條件，已略過。</p>}
 
-        {ready ? (
+        {ready && !data.items.length ? (
+          scanned === 0 ? (
+            <StateNotice tone="notice" title="還沒有技術觀測資料">
+              讀取部落格首頁後，辨識到的技術會列在這裡。
+            </StateNotice>
+          ) : (
+            <StateNotice
+              title={filters.cursor ? '這一頁沒有部落格了' : '沒有符合條件的部落格'}
+              actions={[
+                ...(filters.cursor
+                  ? [
+                      {
+                        href: techHref({ q: filters.q, technology: filters.technology, status: activeStatus ?? undefined }),
+                        label: '回到第一頁',
+                        primary: true,
+                      },
+                    ]
+                  : []),
+                { href: '/tech/', label: '清除搜尋與篩選', primary: !filters.cursor },
+              ]}
+            >
+              {filters.cursor ? '清單可能已經變短，從第一頁重新看就行。' : '試試較短的名稱或網址，或移除技術與狀態篩選。'}
+            </StateNotice>
+          )
+        ) : ready ? (
           <>
             <TableScroller card label="部落格技術觀測表格，可左右捲動">
               <table className="w-full min-w-[48rem] whitespace-nowrap text-sm">
@@ -437,7 +462,7 @@ export default function TechStatsView({
                 </tbody>
               </table>
             </TableScroller>
-            {!data.items.length && <p className={`py-8 ${muted}`}>沒有符合條件的部落格。</p>}
+
             <nav aria-label="部落格分頁" className="flex justify-between gap-2 text-sm">
               {filters.cursor ? (
                 <Link
@@ -477,10 +502,9 @@ export default function TechStatsView({
             正在載入符合條件的部落格…
           </p>
         ) : (
-          <div role="alert" className="rounded-xl border border-zinc-300 p-6 text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
-            <p>技術統計暫時無法載入，請稍後再試。</p>
-            <ReloadButton />
-          </div>
+          <StateNotice tone="error" title="技術統計暫時無法載入" extra={<ReloadButton />}>
+            伺服器這次沒有回應。重新載入通常就能解決；若持續發生，請稍後再試。
+          </StateNotice>
         )}
       </section>
       <FooterMethod page notes={<TechMethodNotes data={data} />} />
@@ -496,12 +520,17 @@ export function TechUnavailable({ temporary = false }: { temporary?: boolean }) 
   return (
     <div className="space-y-5 pb-8">
       <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">部落格使用的技術</h1>
-      <p
-        role="alert"
-        className="rounded-xl border border-zinc-300 p-6 text-sm leading-6 text-zinc-600 dark:border-zinc-800 dark:text-zinc-400"
-      >
-        {temporary ? '技術觀測資料暫時無法載入，請稍後再試。' : '技術觀測資料目前沒有開放讀取。'}
-      </p>
+      {temporary ? (
+        <StateNotice tone="error" title="技術觀測資料暫時無法載入" extra={<ReloadButton />}>
+          伺服器這次沒有回應，請稍後再試。
+        </StateNotice>
+      ) : (
+        <StateNotice
+          role="alert"
+          title="技術觀測資料目前沒有開放讀取"
+          actions={[{ href: '/blogs/', label: '逛部落格目錄', primary: true }]}
+        />
+      )}
       <FooterMethod page />
     </div>
   );
