@@ -99,7 +99,7 @@ export function mentionQuote(context: string, anchor: string) {
   let start = at;
   while (start > 0 && !SENTENCE_END.test(context[start - 1])) start--;
   const stop = context.slice(at + anchor.length).search(SENTENCE_END);
-  const end = stop < 0 ? context.length : at + anchor.length + stop + 1;
+  let end = stop < 0 ? context.length : at + anchor.length + stop + 1;
   if (at - start > QUOTE_LEAD) {
     start = at - QUOTE_LEAD;
     // Drop a partial first word, but never advance into the linked text.
@@ -107,7 +107,13 @@ export function mentionQuote(context: string, anchor: string) {
     if (first && first.index < start) start = Math.min(at, first.index + first.segment.length);
   }
   const before = start > 0 || at === CONTEXT_LEAD;
-  const after = end < context.length || Array.from(context).length >= CONTEXT_MAX;
+  const capped = Array.from(context).length >= CONTEXT_MAX;
+  if (capped && end === context.length) {
+    // At the parser limit a final alphabetic word may be only a prefix. Keep the entire anchor.
+    const last = words.segment(context).containing(end - 1);
+    if (last?.isWordLike && /[\p{Script=Latin}\p{Number}]/u.test(last.segment)) end = Math.max(at + anchor.length, last.index);
+  }
+  const after = end < context.length || capped;
   return `${before ? '…' : ''}${context.slice(start, end).trim()}${after ? '…' : ''}`;
 }
 const iso = (value: unknown) => {
