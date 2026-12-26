@@ -1,5 +1,5 @@
 'use client';
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import BlogIcon from '@/components/BlogIcon';
 import { filterChipClass } from '@/components/FilterChips';
 import RelativeTime from '@/components/RelativeTime';
@@ -157,29 +157,40 @@ export default function Candidates({ run, busy }: { run: RunAction; busy: boolea
   const [open, setOpen] = useState<number | null>(null);
   const [note, setNote] = useState('');
   const [result, setResult] = useState<unknown>(null);
-  const load = useCallback(async () => {
+  const reload = () => {
+    setLoading(true);
+    setFilter((current) => ({ ...current }));
+  };
+  useEffect(() => {
+    // Only the current filter and page can replace the rows or unlock batch actions.
+    let current = true;
     setLoading(true);
     setError('');
-    try {
-      setData(await adminGet<Payload>(`/api/admin/discovery?${new URLSearchParams({ ...filter, cursor, limit: '25' })}`));
-      setSelected([]);
-    } catch (e) {
-      setData(null);
-      // Rows that are no longer on screen must not stay actionable.
-      setSelected([]);
-      setError(e instanceof Error ? e.message : '候選載入失敗。');
-    } finally {
-      setLoading(false);
+    async function load() {
+      try {
+        const result = await adminGet<Payload>(`/api/admin/discovery?${new URLSearchParams({ ...filter, cursor, limit: '25' })}`);
+        if (current) setData(result);
+      } catch (e) {
+        if (!current) return;
+        setData(null);
+        setError(e instanceof Error ? e.message : '候選載入失敗。');
+      } finally {
+        if (current) {
+          setSelected([]);
+          setLoading(false);
+        }
+      }
     }
-  }, [filter, cursor]);
-  useEffect(() => {
     void load();
-  }, [load]);
+    return () => {
+      current = false;
+    };
+  }, [filter, cursor]);
   const act = async (action: string) => {
     try {
       const out = await run('/api/admin/discovery/review', { ids: selected, action, note: note.trim() });
       setResult(out);
-      await load();
+      reload();
     } catch {
       /* shared action message */
     }
@@ -237,7 +248,7 @@ export default function Candidates({ run, busy }: { run: RunAction; busy: boolea
         </p>
       ) : null}
       {error ? (
-        <LoadFailed title="候選清單暫時無法載入" reason={error} onRetry={() => void load()} />
+        <LoadFailed title="候選清單暫時無法載入" reason={error} onRetry={reload} />
       ) : loading && !data ? (
         <Loading>載入候選中…</Loading>
       ) : !rows.length ? (

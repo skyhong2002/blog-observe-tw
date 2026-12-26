@@ -243,10 +243,27 @@ await flow('claim: started on a recommendation, its steps move to the claim list
   await button(card, '這是我撰寫或管理的網站').click();
   await card.getByRole('checkbox').check();
   await page.route('**/api/me/sites/claims', (route) => route.fulfill({ json: { ...claim, marker: 'weblog-verification: new-demo', fileUrl: null } }));
-  await page.route('**/api/me/sites', (route) => route.fulfill({ json: { ...all, claims: [...all.claims, { ...claim, status: 'pending', relationship: 'both' }] } }));
+  const refresh = Promise.withResolvers();
+  await page.route('**/api/me/sites', (route) => refresh.resolve(route));
   await button(card, '建立驗證申請').click();
+  const route = await refresh.promise;
+  await card.getByText('weblog-verification: new-demo').waitFor();
+  assert.equal(await card.locator('button:enabled').filter({ hasText: '驗證網站' }).count(), 0);
+  await route.fulfill({ json: { ...all, claims: [...all.claims, { ...claim, status: 'pending', relationship: 'both' }] } });
   await card.getByText('請到「我認領的網站」完成驗證步驟').waitFor();
   assert.equal(await page.getByText('weblog-verification: new-demo').count(), 1, 'one copy of the steps');
+});
+await flow('claim: a failed handover leaves usable steps on the original card', 'in', '/my/sites/', async (page) => {
+  const card = page.locator('article', { hasText: '已具名推薦' });
+  await button(card, '這是我撰寫或管理的網站').click();
+  await card.getByRole('checkbox').check();
+  await page.route('**/api/me/sites/claims', (route) => route.fulfill({ json: { id: 77, home: 'https://neighbour-journal.example/', method: 'about', token: 'new-demo', marker: 'weblog-verification: new-demo', expiresAt: '2027-12-24T10:20:00+08:00' } }));
+  await as('in', 'error');
+  await button(card, '建立驗證申請').click();
+  await page.getByText('這次沒有更新成功').waitFor();
+  await answerVerify(page, 422, { error: 'verification_marker_not_found' });
+  await button(card, '我已發布，驗證網站').click();
+  await card.getByRole('alert').getByText('還沒找到驗證碼').waitFor();
 });
 await flow('queue: a failed address check says so and can be asked again', 'out', '/queue/', async (page) => {
   let fail = true;
@@ -275,6 +292,23 @@ await flow('admin: old rows cannot be acted on while the next answer loads', 'ad
   await page.locator('table[aria-busy="true"]').waitFor();
   assert.ok(await button(bar, '核准').isDisabled());
   assert.ok(await page.getByRole('checkbox').nth(2).isDisabled());
+});
+await flow('admin: a stale filter response cannot unlock candidate actions', 'admin', '/admin/', async (page) => {
+  await page.getByRole('checkbox').nth(1).check();
+  const approved = Promise.withResolvers(), pending = Promise.withResolvers();
+  await page.route('**/api/admin/discovery?**', (route) => (route.request().url().includes('status=approved') ? approved : pending).resolve(route));
+  await button(page, '已核准').click();
+  const old = await approved.promise;
+  await button(page, '待判定').click();
+  const current = await pending.promise;
+  const response = page.waitForResponse((r) => r.url() === old.request().url());
+  await old.fulfill({ json: { candidates: [], nextCursor: null } });
+  await (await response).finished();
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  assert.ok(await page.locator('table[aria-busy="true"]').isVisible());
+  assert.ok(await page.getByRole('checkbox').nth(1).isDisabled());
+  await current.fulfill({ json: { candidates: [], nextCursor: null } });
+  await page.getByText('沒有待判定的候選').waitFor();
 });
 await flow('phones: tapping a relative time shows the exact one', 'out', '/queue/', async (page, size) => {
   if (size !== 'mobile') return;

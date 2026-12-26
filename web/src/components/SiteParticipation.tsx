@@ -130,7 +130,7 @@ export function ClaimInstructions({
       )}
       {challenge.fileUrl && <p className="break-all text-[13px]">檔案網址：{challenge.fileUrl}</p>}
       <button type="button" className={primary} disabled={busy} onClick={onVerify} aria-describedby={failure ? failureId : undefined}>
-        {busy ? '驗證中…' : '我已發布，驗證網站'}
+        {busy ? '處理中…' : '我已發布，驗證網站'}
       </button>
       {failure && (
         <p ref={reason} id={failureId} role="alert" className={`${failureBox} scroll-my-24`}>
@@ -162,7 +162,7 @@ export function SiteParticipation({
   children,
 }: {
   home: string;
-  onChange?: () => void;
+  onChange?: () => Promise<void>;
   initialChallenge?: Challenge;
   offer?: readonly Mode[];
   embedded?: boolean;
@@ -207,7 +207,8 @@ export function SiteParticipation({
     setMessage(null);
     try {
       setMessage({ text: await action(), failed: false });
-      onChange?.();
+      // Do not start a check on the temporary card while its steps move to the claim list.
+      await onChange?.();
     } catch (error) {
       setMessage({ text: error instanceof Error ? error.message : '連線失敗，請稍後再試。', failed: true, verifying });
     } finally {
@@ -642,7 +643,8 @@ export function MySites() {
       {refreshing ? '更新中…' : '重新整理進度'}
     </button>
   );
-  const listedClaims = data.claims.map((claim) => claim.id);
+  const now = Date.now();
+  const listedClaims = data.claims.filter((claim) => challengeOf(claim, now)).map((claim) => claim.id);
   if (SECTIONS.every(({ kind }) => !data[kind].length))
     return (
       <StateNotice
