@@ -134,7 +134,12 @@ export async function buildApp(config, { logger = false, store = null, warmPubli
 
   app.get('/healthz', async (_request, reply) => {
     reply.header('cache-control', 'no-store');
-    await pool.query('SELECT 1 FROM blogs LIMIT 1');
+    try {
+      await pool.query('SELECT 1 FROM blogs LIMIT 1');
+    } catch (error) {
+      app.log.warn({ code: error?.code }, 'health check database read failed');
+      return reply.code(503).send({ ok: false });
+    }
     const slot = Object.keys(SLOTS).find((name) => SLOTS[name].gateway === config.port);
     return { ok: true, service: 'weblog.tw', slot };
   });

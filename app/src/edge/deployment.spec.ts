@@ -138,8 +138,10 @@ describe('edge acknowledgement includes SSR HTML', () => {
       await acknowledgeEdge(next, async (path) => new Response(path === '/healthz' ? response.body : '<html>', { headers }), {
         attempts: 1,
       });
-      query.mockRejectedValueOnce(Error('unavailable'));
-      expect((await app.inject('/healthz')).statusCode).toBeGreaterThanOrEqual(500);
+      query.mockRejectedValueOnce(Error('connection failed: private database address'));
+      const failed = await app.inject('/healthz');
+      expect(failed.json()).toEqual({ ok: false });
+      expect(failed.statusCode).toBe(503);
     } finally {
       await app.close();
     }
