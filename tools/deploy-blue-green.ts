@@ -7,6 +7,7 @@ import { archiveAssets } from '../app/src/edge/assets.ts';
 import {
   acknowledgeEdge,
   confirmOrRestore,
+  healthySlot,
   pollReadiness,
   ReadinessFailure,
   requirePrivacyRelease,
@@ -69,8 +70,7 @@ async function requireHealth(slot: Slot) {
     await response.body?.cancel();
     throw new ReadinessFailure('slot_health_unavailable', [502, 503, 504].includes(response.status));
   }
-  const body = (await response.json()) as { ok?: boolean; port?: number };
-  if (!response.ok || body.ok !== true || body.port !== SLOTS[slot].gateway) throw Error('slot_health_failed');
+  if (!healthySlot(await response.json(), slot)) throw Error('slot_health_failed');
 }
 async function ready(slot: Slot, verifyPublicSite = true) {
   // Pre-migration ready records have the legacy origin. Keep automatic and manual rollback verifiable.

@@ -1,4 +1,4 @@
-import { type EdgeState, SLOTS } from './state.ts';
+import { type EdgeState, SLOTS, type Slot } from './state.ts';
 
 export function failureCode(error: unknown): string {
   const value = error instanceof Error ? error.message : '';
@@ -13,6 +13,13 @@ export class SwitchFailure extends Error {
     this.rollbackCode = rollback === undefined ? null : failureCode(rollback);
   }
 }
+// Rollback targets built before slot names were introduced identify themselves by port.
+export function healthySlot(body: unknown, slot: Slot) {
+  if (!body || typeof body !== 'object' || !('ok' in body) || body.ok !== true) return false;
+  if ('slot' in body) return body.slot === slot && !('port' in body);
+  return 'port' in body && body.port === SLOTS[slot].gateway;
+}
+
 export type EdgeProbe = (path: string, port: number, accept?: string) => Promise<Response>;
 export async function acknowledgeEdge(
   state: EdgeState,
@@ -30,8 +37,8 @@ export async function acknowledgeEdge(
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
       const health = await probe('/healthz', 18160);
-      const body = (await health.json()) as { ok?: boolean; port?: number };
-      if (!health.ok || !body.ok || body.port !== SLOTS[state.active].gateway || !matches(health)) throw Error('edge_health_mismatch');
+      const body = await health.json();
+      if (!health.ok || !healthySlot(body, state.active) || !matches(health)) throw Error('edge_health_mismatch');
       const page = await probe('/', 18160, 'text/html');
       const html = await page.text();
       if (page.status !== 200 || !/<(?:html|!DOCTYPE)/i.test(html)) throw Error('edge_homepage_unavailable');

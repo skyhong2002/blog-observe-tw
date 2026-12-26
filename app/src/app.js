@@ -17,6 +17,7 @@ import { registerCollectionCount } from './collection-count.ts';
 import { registerContentRoutes } from './content/routes.ts';
 import { recordRobotsObservations } from './crawl/robots-observations.ts';
 import { createDb } from './db/client.ts';
+import { SLOTS } from './edge/state.ts';
 import { createOverviewCandidates, loadOverview } from './overview.js';
 import { overviewFailureDetails } from './overview-diagnostics.ts';
 import { withPostTags } from './post-tags.ts';
@@ -133,14 +134,9 @@ export async function buildApp(config, { logger = false, store = null, warmPubli
 
   app.get('/healthz', async (_request, reply) => {
     reply.header('cache-control', 'no-store');
-    const [[row]] = await pool.query('SELECT COUNT(*) AS count FROM blogs');
-    return {
-      ok: true,
-      service: 'weblog.tw',
-      port: config.port,
-      startedAt: new Date(startedAt).toISOString(),
-      blogs: Number(row.count),
-    };
+    await pool.query('SELECT 1 FROM blogs LIMIT 1');
+    const slot = Object.keys(SLOTS).find((name) => SLOTS[name].gateway === config.port);
+    return { ok: true, service: 'weblog.tw', slot };
   });
   app.get('/_migration/health', async () => ({
     status: 'ok',
