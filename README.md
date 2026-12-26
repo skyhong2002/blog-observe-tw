@@ -21,7 +21,13 @@ npm run test:topic-ui -- --maxWorkers=2
 npm test -- --maxWorkers=2 app/src/edge/ app/src/overview.spec.ts app/src/overview-diagnostics.spec.ts app/src/relations/home-feed.spec.ts
 ```
 
-要檢查 UI，可用[合成資料服務](docs/design-review/tools/fixture-gateway.mjs)。在第一個終端啟動它，另一個終端設定 `BLOG_GATEWAY_INTERNAL_URL` 為它輸出的本機 HTTP 位址，再執行 `npm --prefix web run dev`。需要真實後端時，依 [.env.example](.env.example) 設定隔離的 MariaDB、Redis、登入與前端來源，確認設定後再執行 `npm run dev`。勿提交憑證、帳號資料或個人訂閱網址。
+要檢查 UI，可用[合成資料服務](docs/design-review/tools/fixture-gateway.mjs)。在第一個終端啟動它，另一個終端設定 `BLOG_GATEWAY_INTERNAL_URL` 為它輸出的本機 HTTP 位址，再執行 `npm --prefix web run dev`。勿提交憑證、帳號資料或個人訂閱網址。
+
+若要連接本機 gateway，請先停止合成資料服務，另外準備開發環境。
+
+1. 依 [.env.example](.env.example) 設定獨立的 MariaDB、Redis、佇列與本機來源。在新建的空白開發資料庫匯入 [初始結構](db/001_init.sql)，再將 `BLOG_DB_URL` 匯出至目前 shell，確認指向同一個開發資料庫後執行 `npm run db:migrate`。
+2. 在 gateway 的環境設定回環介面的 `HOSTNAME`、獨立的 `PORT`、本機公開入口 `BLOG_PUBLIC_ORIGIN` 與 Next 來源 `BLOG_UI_ORIGIN`。執行 `npm run dev` 啟動 gateway。
+3. 另開終端，將 `BLOG_GATEWAY_INTERNAL_URL` 指向上述 gateway 的本機 HTTP 位址。將 `WEB_PORT` 設為與 `BLOG_UI_ORIGIN` 一致的埠，再用 `npm --prefix web run dev -- --hostname 127.0.0.1 --port "$WEB_PORT"` 啟動 Next。
 
 [OpenAPI 原始碼](app/src/v1/openapi.ts) 是唯一規格來源。修改後用 `npm run docs:api` 產生[文件](docs/api.md)及 [JSON](data/openapi.json)，再用 `npm run docs:api:check` 核對。
 
