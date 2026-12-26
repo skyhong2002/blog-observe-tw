@@ -114,6 +114,16 @@ function outsideText($: CheerioAPI) {
 const row = ($: CheerioAPI, id: number) => $(`li#article-${id}`);
 
 describe('shared article list title', () => {
+  test('search keeps a public byline as text alongside the original, without inventing a missing one', () => {
+    const author = '阿晴 <友人> ' + 'a'.repeat(120);
+    const $ = render(answer(partial, [metadataHit, { ...bodyHit, author }]));
+    const hit = row($, 20875);
+    expect(hit.find('bdi').text()).toBe(author);
+    expect(hit.text().split(author)).toHaveLength(2);
+    expect(hit.find('h3 a').attr('href')).toBe(bodyHit.url);
+    expect(row($, 30001).find('bdi')).toHaveLength(0);
+  });
+
   test('an entity-encoded title is decoded once for display; the thumbnail label matches; markup stays text', () => {
     const encoded = {
       ...metadataHit,

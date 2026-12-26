@@ -87,6 +87,11 @@ export default function ArticleListItem({
               {article.description}
             </p>
           )}
+          {evidence && post.author?.trim() && (
+            <p className="mt-0.5 text-[13px] leading-5 text-zinc-600 [overflow-wrap:anywhere] dark:text-zinc-400">
+              作者 <bdi>{post.author}</bdi>
+            </p>
+          )}
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 text-[13px] max-sm:flex-nowrap leading-6 text-zinc-600 max-sm:leading-5 dark:text-zinc-400">
             {showMedia && article.media && (
               <Link
@@ -98,7 +103,9 @@ export default function ArticleListItem({
               </Link>
             )}
             {article.publishedAt ? <RelativeTime value={article.publishedAt} /> : <span>發文日期不明</span>}
-            {article.authors.length > 0 && <span className="max-w-40 truncate max-sm:hidden">{article.authors.join('、')}</span>}
+            {!evidence && article.authors.length > 0 && (
+              <span className="max-w-40 truncate max-sm:hidden">{article.authors.join('、')}</span>
+            )}
             {/* Reading happens on the author's site: phones say so with a short 原站 ↗, wider screens name the host. */}
             <SourceLink url={article.url} className="!min-h-6 shrink-0 !text-[13px] sm:hidden" />
             <SourceLink url={article.url} showHost className="!min-h-6 !text-[13px] max-sm:hidden" />
