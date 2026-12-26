@@ -169,7 +169,7 @@ export function SiteParticipation({
   /** The reason of a recommendation already on record: the form edits it instead of recommending again. */
   recommended?: string;
   /** Claims with a card of their own: a claim started here hands its steps over once it is listed. */
-  listedClaims?: readonly number[];
+  listedClaims?: { ids: readonly number[]; refreshing: boolean };
   /** The claim turned out expired or withdrawn; the record may drop these controls, so its card keeps the reason. */
   onExpired?: (reason: string) => void;
   /** More buttons at the end of the row (the record's own 撤回). */
@@ -194,7 +194,7 @@ export function SiteParticipation({
     }
     known.current = token;
   }, [token]);
-  const handedOver = Boolean(challenge && !token && listedClaims?.includes(challenge.id));
+  const handedOver = Boolean(challenge && !token && listedClaims?.ids.includes(challenge.id));
   useEffect(() => {
     if (!handedOver) return;
     setChallenge(null);
@@ -239,7 +239,7 @@ export function SiteParticipation({
         <ClaimInstructions
           key={steps.token}
           challenge={steps}
-          busy={busy}
+          busy={busy || (!token && Boolean(listedClaims?.refreshing))}
           failure={stepFailure}
           onVerify={() =>
             act(async () => {
@@ -453,7 +453,7 @@ function SiteCard({
 }: {
   kind: SiteKind;
   row: SiteRow;
-  listedClaims: readonly number[];
+  listedClaims: { ids: readonly number[]; refreshing: boolean };
   onChange: () => Promise<void>;
 }) {
   const [expired, setExpired] = useState('');
@@ -583,17 +583,22 @@ export function MySites() {
   const [data, setData] = useState<Record<SiteKind, SiteRow[]> | null>(null);
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    // A manual refresh can still be in flight when a newly created claim refreshes the list.
+    const request = ++latest.current;
     setRefreshing(true);
     try {
       const response = await fetch('/api/me/sites', { cache: 'no-store', credentials: 'same-origin' });
       if (!response.ok) throw Error();
-      setData(await response.json());
+      const sites = await response.json();
+      if (request !== latest.current) return;
+      setData(sites);
       setFailed(false);
     } catch {
-      setFailed(true);
+      if (request === latest.current) setFailed(true);
     } finally {
-      setRefreshing(false);
+      if (request === latest.current) setRefreshing(false);
     }
   }, []);
   useEffect(() => {
@@ -644,7 +649,7 @@ export function MySites() {
     </button>
   );
   const now = Date.now();
-  const listedClaims = data.claims.filter((claim) => challengeOf(claim, now)).map((claim) => claim.id);
+  const listedClaims = { ids: data.claims.filter((claim) => challengeOf(claim, now)).map((claim) => claim.id), refreshing };
   if (SECTIONS.every(({ kind }) => !data[kind].length))
     return (
       <StateNotice

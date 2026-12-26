@@ -243,7 +243,10 @@ await flow('claim: started on a recommendation, its steps move to the claim list
   await button(card, '這是我撰寫或管理的網站').click();
   await card.getByRole('checkbox').check();
   await page.route('**/api/me/sites/claims', (route) => route.fulfill({ json: { ...claim, marker: 'weblog-verification: new-demo', fileUrl: null } }));
-  const refresh = Promise.withResolvers();
+  const manual = Promise.withResolvers(), refresh = Promise.withResolvers();
+  await page.route('**/api/me/sites', (route) => manual.resolve(route), { times: 1 });
+  await button(page, '重新整理進度').click();
+  const stale = await manual.promise;
   await page.route('**/api/me/sites', (route) => refresh.resolve(route));
   await button(card, '建立驗證申請').click();
   const route = await refresh.promise;
@@ -251,6 +254,10 @@ await flow('claim: started on a recommendation, its steps move to the claim list
   assert.equal(await card.locator('button:enabled').filter({ hasText: '驗證網站' }).count(), 0);
   await route.fulfill({ json: { ...all, claims: [...all.claims, { ...claim, status: 'pending', relationship: 'both' }] } });
   await card.getByText('請到「我認領的網站」完成驗證步驟').waitFor();
+  const response = page.waitForResponse((r) => r.request() === stale.request());
+  await stale.fulfill({ json: all });
+  await (await response).finished();
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   assert.equal(await page.getByText('weblog-verification: new-demo').count(), 1, 'one copy of the steps');
 });
 await flow('claim: a failed handover leaves usable steps on the original card', 'in', '/my/sites/', async (page) => {
