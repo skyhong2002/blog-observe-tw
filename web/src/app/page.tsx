@@ -29,6 +29,8 @@ export const metadata = staticPageMetadata('/');
 export default async function HomePage() {
   const data = await homeOverview();
   const recentBlogs = recentBlogRows(data, 10);
+  const lead = recentBlogs.find(({ latest }) => latest && externalHref(latest.url));
+  const original = externalHref(lead?.latest?.url);
   const updated = data.updatedAt ? (
     <>
       <RelativeTime value={data.updatedAt} /> 更新
@@ -67,6 +69,25 @@ export default async function HomePage() {
           </StateNotice>
         ) : (
           <>
+            <div className={styles.mobileLatest}>
+              <div className={styles.sectionHeading}>
+                <Link href="/articles/">最新文章 →</Link>
+                <Link href="/blogs/">部落格目錄 →</Link>
+              </div>
+              {lead?.latest && original && (
+                <>
+                  <a href={original} data-analytics="open_original" rel="noopener noreferrer" className={styles.recentPost}>
+                    {displayTitle(lead.latest.title).trim() || '未提供標題'}
+                  </a>
+                  <p className={styles.recentBlogName}>
+                    <Link {...blogLink(lead.blog.slug, lead.blog.canonicalPath)}>
+                      <span>{lead.blog.name}</span>
+                    </Link>
+                    {lead.publishedAt && <RelativeTime value={lead.publishedAt} />}
+                  </p>
+                </>
+              )}
+            </div>
             <div className={styles.columns}>
               <aside className={styles.left} aria-label="部落格觀察與最近共同話題">
                 <div className={styles.sectionHeading}>
@@ -75,7 +96,7 @@ export default async function HomePage() {
                 </div>
                 <div className={styles.brief}>
                   <div className={styles.briefCount}>
-                    {data.totals.blogs}
+                    {data.totals.blogs.toLocaleString('zh-TW')}
                     <span>個部落格</span>
                   </div>
                   <p className={styles.briefSub}>已收錄 {data.totals.posts.toLocaleString('zh-TW')} 篇文章</p>

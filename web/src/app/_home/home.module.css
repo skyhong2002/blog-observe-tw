@@ -157,7 +157,12 @@
   .right { grid-column: 2; grid-row: 1; }
   .left { grid-column: 2; grid-row: 2; }
 }
+.mobileLatest { display: none; }
 @media (max-width: 640px) {
+  .mobileLatest { display: grid; gap: 4px; margin-bottom: 18px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+  .mobileLatest .sectionHeading { margin-bottom: 0; }
+  .mobileLatest .sectionHeading > a { line-height: 28px; }
+  .mobileLatest .sectionHeading > a:first-child { font-size: 15px; font-weight: 600; }
   .main { padding-top: 20px; }
   .campShare { flex-wrap: wrap; gap: 10px; }
   .campShareChart { flex-basis: 100%; order: 1; }

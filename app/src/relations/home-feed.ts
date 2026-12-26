@@ -86,6 +86,7 @@ export const HOME_MENTIONS_SQL = mentionsSql('p.published_at>=? AND p.published_
 const CONTEXT_LEAD = 100,
   CONTEXT_MAX = 320,
   QUOTE_LEAD = 40;
+const words = new Intl.Segmenter('zh-TW', { granularity: 'word' });
 const SENTENCE_END = /[。！？!?]/;
 /**
  * The sentence holding the link, cut from its context, with 「…」 wherever text was left out: before it (earlier
@@ -99,7 +100,12 @@ export function mentionQuote(context: string, anchor: string) {
   while (start > 0 && !SENTENCE_END.test(context[start - 1])) start--;
   const stop = context.slice(at + anchor.length).search(SENTENCE_END);
   const end = stop < 0 ? context.length : at + anchor.length + stop + 1;
-  if (at - start > QUOTE_LEAD) start = at - QUOTE_LEAD;
+  if (at - start > QUOTE_LEAD) {
+    start = at - QUOTE_LEAD;
+    // Drop a partial first word, but never advance into the linked text.
+    const first = words.segment(context).containing(start);
+    if (first && first.index < start) start = Math.min(at, first.index + first.segment.length);
+  }
   const before = start > 0 || at === CONTEXT_LEAD;
   const after = end < context.length || Array.from(context).length >= CONTEXT_MAX;
   return `${before ? '…' : ''}${context.slice(start, end).trim()}${after ? '…' : ''}`;
