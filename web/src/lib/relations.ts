@@ -31,6 +31,7 @@ export type RelationEvidence = {
   postId?: number;
   sourceBlogId?: number;
   targetBlogId?: number | null;
+  targetBlogCanonicalPath?: string;
   location?: string | null;
   context?: string | null;
   observedAt?: string | null;
