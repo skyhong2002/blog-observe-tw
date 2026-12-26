@@ -286,8 +286,13 @@ await flow('my sites: an empty page can still be refreshed', 'in', '/my/sites/',
   await page.reload();
   await page.getByText('還沒有網站紀錄').waitFor();
   await page.unroute('**/api/me/sites');
+  await as('in', 'error');
+  await button(page, '重新整理進度').click();
+  await page.getByRole('alert').filter({ hasText: '這次沒有更新成功' }).waitFor();
+  await as('in');
   await button(page, '重新整理進度').click();
   await page.locator('article').first().waitFor();
+  assert.equal(await page.getByRole('alert').count(), 0);
 });
 await as('out');
 await browser.close();

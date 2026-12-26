@@ -655,6 +655,11 @@ export function MySites() {
         }
       >
         輸入部落格網址，就能認領自己的網站、具名推薦，或要求重新檢查。
+        {failed && (
+          <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-400">
+            這次沒有更新成功，請稍後再試。
+          </p>
+        )}
       </StateNotice>
     );
   return (
