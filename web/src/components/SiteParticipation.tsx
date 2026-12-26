@@ -157,6 +157,8 @@ export function SiteParticipation({
   offer = ['claim', 'recommend'],
   embedded = false,
   recommended,
+  listedClaims,
+  onExpired,
   children,
 }: {
   home: string;
@@ -166,6 +168,10 @@ export function SiteParticipation({
   embedded?: boolean;
   /** The reason of a recommendation already on record: the form edits it instead of recommending again. */
   recommended?: string;
+  /** Claims with a card of their own: a claim started here hands its steps over once it is listed. */
+  listedClaims?: readonly number[];
+  /** The claim turned out expired or withdrawn; the record may drop these controls, so its card keeps the reason. */
+  onExpired?: (reason: string) => void;
   /** More buttons at the end of the row (the record's own 撤回). */
   children?: ReactNode;
 }) {
@@ -188,6 +194,13 @@ export function SiteParticipation({
     }
     known.current = token;
   }, [token]);
+  const handedOver = Boolean(challenge && !token && listedClaims?.includes(challenge.id));
+  useEffect(() => {
+    if (!handedOver) return;
+    setChallenge(null);
+    setMode(null);
+    setMessage({ text: '驗證申請已建立，請到「我認領的網站」完成驗證步驟。', failed: false });
+  }, [handedOver]);
   const editing = recommended !== undefined;
   async function act(action: () => Promise<string>, verifying = false) {
     setBusy(true);
@@ -233,6 +246,7 @@ export function SiteParticipation({
                 if (error instanceof Error && error.message === errors.claim_expired) {
                   setChallenge(null);
                   setMode(null);
+                  onExpired?.(error.message);
                   onChange?.();
                 }
                 throw error;
@@ -430,7 +444,18 @@ export function offersOf(kind: SiteKind, row: SiteRow, pending: boolean): Mode[]
   return modes;
 }
 
-function SiteCard({ kind, row, onChange }: { kind: SiteKind; row: SiteRow; onChange: () => Promise<void> }) {
+function SiteCard({
+  kind,
+  row,
+  listedClaims,
+  onChange,
+}: {
+  kind: SiteKind;
+  row: SiteRow;
+  listedClaims: readonly number[];
+  onChange: () => Promise<void>;
+}) {
+  const [expired, setExpired] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
@@ -500,6 +525,11 @@ function SiteCard({ kind, row, onChange }: { kind: SiteKind; row: SiteRow; onCha
           ))}
         </dl>
       )}
+      {row.status === 'revoked' && expired && (
+        <p role="alert" className={`mt-3 ${failureBox}`}>
+          {expired}
+        </p>
+      )}
       {row.status !== 'revoked' && (
         <SiteParticipation
           home={row.home}
@@ -507,6 +537,8 @@ function SiteCard({ kind, row, onChange }: { kind: SiteKind; row: SiteRow; onCha
           initialChallenge={challenge}
           offer={offersOf(kind, row, Boolean(challenge))}
           embedded
+          listedClaims={listedClaims}
+          onExpired={setExpired}
           recommended={kind === 'recommendations' && row.status === 'active' ? (row.reason ?? '') : undefined}
         >
           {kind !== 'requests' && !confirming && (
@@ -605,9 +637,23 @@ export function MySites() {
     ) : (
       loading('正在載入網站資料…')
     );
+  const refresh = (
+    <button className={button} type="button" disabled={refreshing} onClick={load}>
+      {refreshing ? '更新中…' : '重新整理進度'}
+    </button>
+  );
+  const listedClaims = data.claims.map((claim) => claim.id);
   if (SECTIONS.every(({ kind }) => !data[kind].length))
     return (
-      <StateNotice title="還沒有網站紀錄" extra={<div className="pt-1">{add}</div>}>
+      <StateNotice
+        title="還沒有網站紀錄"
+        extra={
+          <div className="flex flex-wrap gap-2 pt-1">
+            {add}
+            {refresh}
+          </div>
+        }
+      >
         輸入部落格網址，就能認領自己的網站、具名推薦，或要求重新檢查。
       </StateNotice>
     );
@@ -615,9 +661,7 @@ export function MySites() {
     <div className="space-y-8">
       <div className="flex flex-wrap gap-2">
         {add}
-        <button className={button} type="button" disabled={refreshing} onClick={load}>
-          {refreshing ? '更新中…' : '重新整理進度'}
-        </button>
+        {refresh}
       </div>
       {failed && (
         <p role="alert" className="text-sm text-red-700 dark:text-red-400">
@@ -633,7 +677,7 @@ export function MySites() {
             )}
           </h2>
           {data[kind].length ? (
-            data[kind].map((row) => <SiteCard key={row.id} kind={kind} row={row} onChange={load} />)
+            data[kind].map((row) => <SiteCard key={row.id} kind={kind} row={row} listedClaims={listedClaims} onChange={load} />)
           ) : (
             <p className="text-sm text-zinc-600 dark:text-zinc-400">{empty}</p>
           )}

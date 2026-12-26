@@ -271,7 +271,7 @@ export default function Candidates({ run, busy }: { run: RunAction; busy: boolea
                     <Tick
                       label="選取本頁"
                       checked={selected.length === rows.length}
-                      disabled={busy}
+                      disabled={busy || loading}
                       onChange={(on) => setSelected(on ? rows.map((c) => c.id) : [])}
                     />
                   </th>
@@ -307,7 +307,7 @@ export default function Candidates({ run, busy }: { run: RunAction; busy: boolea
                           <Tick
                             label={`選取 ${c.name || c.url}`}
                             checked={checked}
-                            disabled={busy}
+                            disabled={busy || loading}
                             onChange={(on) => setSelected((ids) => (on ? [...ids, c.id] : ids.filter((id) => id !== c.id)))}
                           />
                         </td>
@@ -418,7 +418,13 @@ export default function Candidates({ run, busy }: { run: RunAction; busy: boolea
                   ['reject', '拒絕', danger],
                 ] as const
               ).map(([action, label, look]) => (
-                <button type="button" key={action} className={look} disabled={busy || !note.trim()} onClick={() => void act(action)}>
+                <button
+                  type="button"
+                  key={action}
+                  className={look}
+                  disabled={busy || loading || !note.trim()}
+                  onClick={() => void act(action)}
+                >
                   {label}
                 </button>
               ))}

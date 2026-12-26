@@ -222,6 +222,73 @@ await flow('copy: the whole code reaches the clipboard and it is announced', 'in
   assert.equal(await page.evaluate(() => window.copied), await card.locator('pre').textContent());
   await card.getByRole('status').getByText('已複製驗證碼').waitFor({ state: 'attached' });
 });
+const sites = async () => (await as('in'), (await import('./fixture-data.mjs')).MY_SITES);
+await flow('claim: withdrawn elsewhere, the reason stays on the card after the refresh', 'in', '/my/sites/', async (page) => {
+  await answerVerify(page, 409, { error: 'claim_expired' });
+  const all = await sites();
+  const card = page.locator('article', { hasText: DRAFT });
+  await button(card, '我已發布，驗證網站').waitFor();
+  await page.route('**/api/me/sites', (route) => route.fulfill({ json: { ...all, claims: all.claims.map((c) => (c.id === 32 ? { ...c, status: 'revoked', token: undefined } : c)) } }));
+  await button(card, '我已發布，驗證網站').click();
+  await card.getByText('已撤回', { exact: true }).waitFor();
+  const alert = card.getByRole('alert');
+  await alert.getByText('已過期或撤回').waitFor();
+  assert.ok(await inView(page, alert), 'message is on screen');
+});
+await flow('claim: started on a recommendation, its steps move to the claim list', 'in', '/my/sites/', async (page) => {
+  const all = await sites();
+  const home = 'https://neighbour-journal.example/';
+  const claim = { id: 77, home, method: 'about', token: 'new-demo', expiresAt: '2027-12-24T10:20:00+08:00' };
+  const card = page.locator('article', { hasText: '已具名推薦' });
+  await button(card, '這是我撰寫或管理的網站').click();
+  await card.getByRole('checkbox').check();
+  await page.route('**/api/me/sites/claims', (route) => route.fulfill({ json: { ...claim, marker: 'weblog-verification: new-demo', fileUrl: null } }));
+  await page.route('**/api/me/sites', (route) => route.fulfill({ json: { ...all, claims: [...all.claims, { ...claim, status: 'pending', relationship: 'both' }] } }));
+  await button(card, '建立驗證申請').click();
+  await card.getByText('請到「我認領的網站」完成驗證步驟').waitFor();
+  assert.equal(await page.getByText('weblog-verification: new-demo').count(), 1, 'one copy of the steps');
+});
+await flow('queue: a failed address check says so and can be asked again', 'out', '/queue/', async (page) => {
+  let fail = true;
+  await page.route('**/api/blog-suggestions**', (route) => (fail ? route.fulfill({ status: 503, json: {} }) : route.fulfill({ json: { state: 'rejected', home: 'https://new-blog.example/' } })));
+  await page.fill('#add-blog-url', 'new-blog.example');
+  await button(page.locator('#add'), '檢查').click();
+  await page.locator('#add').getByRole('alert').getByText('暫時無法檢查').waitFor();
+  fail = false;
+  await button(page.locator('#add'), '檢查').click();
+  await page.locator('#add').getByText('先前已檢查過').waitFor();
+  fail = true;
+  await button(page.locator('#add'), '檢查').click();
+  await button(page.locator('#add'), '再試一次').waitFor();
+  fail = false;
+  await button(page.locator('#add'), '再試一次').click();
+  await page.locator('#add').getByText('先前已檢查過').waitFor();
+});
+await flow('admin: old rows cannot be acted on while the next answer loads', 'admin', '/admin/', async (page) => {
+  await page.getByRole('checkbox').nth(1).check();
+  const bar = page.getByRole('region', { name: '處理勾選的候選' });
+  await bar.getByRole('textbox').fill('示範原因');
+  assert.ok(await button(bar, '核准').isEnabled());
+  await as('admin', 'loading');
+  await page.getByPlaceholder('搜尋名稱或網址').fill('candidate');
+  await page.getByPlaceholder('搜尋名稱或網址').press('Enter');
+  await page.locator('table[aria-busy="true"]').waitFor();
+  assert.ok(await button(bar, '核准').isDisabled());
+  assert.ok(await page.getByRole('checkbox').nth(2).isDisabled());
+});
+await flow('phones: tapping a relative time shows the exact one', 'out', '/queue/', async (page, size) => {
+  if (size !== 'mobile') return;
+  await page.locator('[data-list="queue"] time').first().tap();
+  await page.getByRole('status').getByText(/2026\/12\/20 \d\d:\d\d（台北時間）/).waitFor();
+});
+await flow('my sites: an empty page can still be refreshed', 'in', '/my/sites/', async (page) => {
+  await page.route('**/api/me/sites', (route) => route.fulfill({ json: { claims: [], recommendations: [], requests: [] } }));
+  await page.reload();
+  await page.getByText('還沒有網站紀錄').waitFor();
+  await page.unroute('**/api/me/sites');
+  await button(page, '重新整理進度').click();
+  await page.locator('article').first().waitFor();
+});
 await as('out');
 await browser.close();
 process.exit(failed ? 1 : 0);
