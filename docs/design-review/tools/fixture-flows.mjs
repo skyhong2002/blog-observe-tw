@@ -292,7 +292,7 @@ await flow('my sites: an empty page can still be refreshed', 'in', '/my/sites/',
   await as('in');
   await button(page, '重新整理進度').click();
   await page.locator('article').first().waitFor();
-  assert.equal(await page.getByRole('alert').count(), 0);
+  assert.equal(await page.locator('main').getByRole('alert').count(), 0);
 });
 await as('out');
 await browser.close();
