@@ -276,6 +276,36 @@ describe('profile 引用與交流', () => {
     expectNoPrefetch($);
   });
 
+  test('only public outgoing Blogroll destinations become profile links, even without a body edge', async () => {
+    const link = { ...nonBodyEvidence[0], targetBlogCanonicalPath: '/blogs/b.example/' };
+    const $ = await renderProfile(
+      profile({
+        nodes: [nodes[0]],
+        outgoing: [],
+        incoming: [],
+        evidence: [],
+        nonBodyEvidence: [
+          link,
+          { ...link, postId: 204 },
+          { ...link, sourceBlogId: 2, targetBlogId: 1, targetBlogCanonicalPath: '/blogs/a/' },
+          { ...link, targetBlogId: 1, targetBlogCanonicalPath: '/blogs/self/' },
+          { ...link, targetBlogId: 3, location: 'comment', targetBlogCanonicalPath: '/blogs/c/' },
+          { ...link, targetBlogId: 4, targetBlogCanonicalPath: '//other.example/' },
+          { ...link, targetBlogId: 5, targetBlogCanonicalPath: undefined },
+        ],
+      }),
+    );
+    const section = part($, 'relations-non-body');
+    const links = section.find('a[href^="/"]');
+    expect(links).toHaveLength(1);
+    expect(links.attr('href')).toBe('/blogs/b.example/');
+    expect(links.text()).toContain('乙（友站）');
+    expect(links.closest('details')).toHaveLength(0);
+    expect(section.find('details a[href="https://b.example/"]').length).toBeGreaterThan(0);
+    expect(section.text()).not.toMatch(/篇|互惠|對方也曾提及/);
+    expectNoPrefetch($);
+  });
+
   test('body and non-body links stay apart; several URLs in one post are rows of evidence, not more articles', async () => {
     const $ = await renderProfile(profile());
     const body = part($, 'relations-body');

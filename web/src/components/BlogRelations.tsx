@@ -4,6 +4,7 @@
 // left out rather than explained; how each is read lives once, in the footer's 引用與交流 (FooterMethod.tsx).
 import ReloadButton from '@/components/public/ReloadButton';
 import { displayTitle } from '@/lib/api';
+import { pageKeyOf } from '@/lib/page-links';
 import { publicJsonOrNull } from '@/lib/public-api';
 import { PublicGatewayError } from '@/lib/public-read';
 import {
@@ -132,6 +133,35 @@ function EvidenceList({
         ))}
       </ul>
     </details>
+  );
+}
+
+// A Blogroll-only target need not be a body graph node. Use only its public registry path, never the outbound URL.
+function BlogrollLinks({ data }: { data: Relations }) {
+  const sites = new Map<string, string>();
+  for (const row of data.nonBodyEvidence ?? []) {
+    if (
+      row.location !== 'blogroll' ||
+      !data.blogId ||
+      row.sourceBlogId !== data.blogId ||
+      !row.targetBlogId ||
+      row.targetBlogId === data.blogId
+    )
+      continue;
+    const path = row.targetBlogCanonicalPath;
+    const key = pageKeyOf('blog', path);
+    if (path && key && !sites.has(path)) sites.set(path, row.anchor?.trim() || key);
+  }
+  if (!sites.size) return null;
+  return (
+    <nav aria-label="沿著 Blogroll 探索" className="flex flex-wrap items-baseline gap-x-3 text-sm">
+      <span>逛逛本站連到的部落格</span>
+      {Array.from(sites, ([href, label]) => (
+        <Link key={href} href={href} className={`${link} min-w-0 break-words py-1`}>
+          {label}
+        </Link>
+      ))}
+    </nav>
   );
 }
 
@@ -372,6 +402,7 @@ export default async function BlogRelations({ slug }: { slug: string }) {
           {nonBodyCounts.length > 0 && (
             <p className={`text-xs ${muted}`}>{nonBodyCounts.map(([label, n]) => `${label} ${countText(n)} 條`).join('、')}</p>
           )}
+          <BlogrollLinks data={data} />
           <EvidenceList
             label="核對非正文連結"
             items={data.nonBodyEvidence}
