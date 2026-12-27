@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import ArticlesPage from '@/app/articles/page';
 import ArticlesView, { ArticlesFromUrl } from '@/components/public/Articles';
 import type { Post } from '@/lib/api';
+import { articleOverview } from '@/lib/public-api';
 import { NO_SEARCH } from '@/lib/search';
 
 const state = vi.hoisted(() => ({ query: '', posts: [] as Post[], suspend: false }));
@@ -23,7 +24,7 @@ vi.mock('next/link', async () => {
   };
 });
 vi.mock('@/components/BlogIcon', () => ({ default: () => null }));
-vi.mock('@/lib/public-api', () => ({ articleOverview: async () => ({ posts: state.posts, genreStatus: 'ready' }) }));
+vi.mock('@/lib/public-api', () => ({ articleOverview: vi.fn(async () => ({ posts: state.posts, genreStatus: 'ready' })) }));
 
 const posts: Post[] = [
   { id: 1, title: 'Food latest', blogSlug: 'food', blogGenres: ['food', 'travel'] },
@@ -78,6 +79,20 @@ describe('latest article preferences: server rendering', () => {
     ).toEqual(['Other latest']);
     expect($('[aria-label="最新文章篩選"] a[aria-current="page"]')).toHaveLength(3);
     expect($('[role="status"]').text()).toContain('最近收錄 4 篇，顯示 1 篇');
+  });
+  test('a paged blog search can start even when the latest list is unavailable', async () => {
+    state.suspend = true;
+    const overview = vi.mocked(articleOverview).mockRejectedValueOnce(new Error('overview busy'));
+    try {
+      const page = await ArticlesPage({ searchParams: Promise.resolve({ q: ' 軟體 ', blog: 'demo', page: '2' }) });
+      const $ = load(renderToString(page));
+      expect($('[aria-busy="true"]').text()).toContain('正在搜尋「軟體」');
+      expect($('input[name="blog"]').val()).toBe('demo');
+      expect($('#method').text()).not.toContain('最近收錄的 0 篇');
+      await expect(ArticlesPage({ searchParams: Promise.resolve({ q: [' ', '軟體'] }) })).rejects.toThrow('overview busy');
+    } finally {
+      overview.mockReset();
+    }
   });
   test('client URL navigation reuses the same parser and leaves older-gateway posts visible', () => {
     state.query = 'maxPerBlog=1&exclude=food&exclude=gadgets';
