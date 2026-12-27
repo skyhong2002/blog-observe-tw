@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import { buildApp } from '../app.js';
 import {
   acknowledgeEdge,
   confirmOrRestore,
-  pollReadiness,
   PRIVACY_RELEASE_FLOOR,
+  pollReadiness,
   ReadinessFailure,
   requirePrivacyRelease,
   wrapperExitCode,
@@ -121,6 +122,38 @@ describe('reviewed deployment failure handling', () => {
 describe('edge acknowledgement includes SSR HTML', () => {
   const headers = { 'x-blog-release': next.commit, 'x-blog-edge-generation': '4' };
   const health = () => new Response(JSON.stringify({ ok: true, port: 18175 }), { headers });
+  it('acknowledges the gateway without publishing its port, start time or private blog count', async () => {
+    const query = vi.fn(async () => [[{ count: 42 }]]);
+    const app = await buildApp(
+      { login: null, uiOrigin: 'http://127.0.0.1:1', port: 18175 },
+      // @ts-expect-error JS gateway infers the optional test store as null.
+      { store: { pool: { query } } },
+    );
+    try {
+      const response = await app.inject('/healthz');
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['cache-control']).toContain('no-store');
+      expect(query).toHaveBeenCalled();
+      expect(response.json()).toEqual({ ok: true, service: 'weblog.tw', slot: 'green' });
+      await acknowledgeEdge(next, async (path) => new Response(path === '/healthz' ? response.body : '<html>', { headers }), {
+        attempts: 1,
+      });
+      query.mockRejectedValueOnce(Error('connection failed: private database address'));
+      const failed = await app.inject('/healthz');
+      expect(failed.json()).toEqual({ ok: false });
+      expect(failed.statusCode).toBe(503);
+    } finally {
+      await app.close();
+    }
+  });
+  it.each([{ slot: 'blue' }, { port: 18174 }, {}, { slot: 'blue', port: 18175 }, { slot: 'green', port: 18174 }])(
+    'rejects a missing, wrong or conflicting gateway identity %j',
+    async (identity) => {
+      await expect(
+        acknowledgeEdge(next, async () => new Response(JSON.stringify({ ok: true, ...identity }), { headers }), { attempts: 1 }),
+      ).rejects.toThrow('edge_health_mismatch');
+    },
+  );
   it('accepts only homepage HTML served through 18160 by the selected release', async () => {
     const calls: string[] = [];
     await acknowledgeEdge(

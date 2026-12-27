@@ -52,7 +52,7 @@ Next 的 runtime SSR origin 與 build-time rewrites 都要指向**同一個 slot
 
    `bootstrap` 只在沒有 active state 時成立；預熱通過後寫初始 state，**不停止舊 gateway、不接管 listener**。其輸出 `listenerMigrated: false`，不能當成完成上線。
 5. 以單一維運者執行最小切換：停止實際持有 18160 的舊 gateway，立刻啟動 `blog-observe-edge.socket` 與 `blog-observe-edge.service`。舊 gateway 不支援 FD 交接，因此這一步仍有短暫空窗；不變更 CF／Tunnel 的前提下，不能保證首次零中斷。準備好失敗時先停止 **edge socket 和 service**、再恢復原 gateway 的指令。
-6. 驗證直連 18160 `/healthz` 回新 gateway port、`x-blog-release`／`x-blog-edge-generation` 正確；正式站、OAuth、私人 session、API、Cookie／RSC cache bypass 及三站 200。觀察無誤後才停用舊 gateway 的開機啟動，啟用 edge socket 與 active slot 的開機啟動；不要讓舊 web/gateway 與新服務在 reboot 後互搶。
+6. 驗證直連 18160 `/healthz` 回新 gateway 的 slot 名稱、`x-blog-release`／`x-blog-edge-generation` 正確；正式站、OAuth、私人 session、API、Cookie／RSC cache bypass 及三站 200。觀察無誤後才停用舊 gateway 的開機啟動，啟用 edge socket 與 active slot 的開機啟動；不要讓舊 web/gateway 與新服務在 reboot 後互搶。
 7. Worker 仍只有原來一份；依 additive migration／任務相容性獨立切換。Favicons、uploads、cache、DB、Redis、session 金鑰繼續共用 blog 自己的既有 runtime，不與姊妹站共用。不要啟動第二個 worker。
 
 ## 之後每次發版
@@ -68,7 +68,7 @@ bash tools/deploy-blue-green.sh switch blue
 
 `prepare` 只檢查 inactive gateway/web，包含 `/healthz`、首頁、目錄、文章、overview、OpenAPI 和 Google OAuth 起始的 S256／精確 callback。啟動預熱只對網路失敗與 HTTP 502／503／504 做最多六輪、輪間一秒的輪詢；錯誤路由、非 HTML、OAuth 契約不符立即停止，最後錯誤不會被籠統訊息覆蓋。
 
-`switch` 重新驗證 ready/build ID、origin/main／祖先關係、所有探針後才切檔；透過 18160 的 `/healthz` 確認 generation／commit／port，另透過同一入口的 `/` 驗證 200 HTML 與相同 generation／commit，不能只有 gateway 健康就視為切換成功。
+`switch` 重新驗證 ready/build ID、origin/main／祖先關係、所有探針後才切檔；透過 18160 的 `/healthz` 確認 generation／commit／slot（舊版回滾目標仍核對 port，切換與回滾都要使用支援兩種回應的新版工具），另透過同一入口的 `/` 驗證 200 HTML 與相同 generation／commit，不能只有 gateway 健康就視為切換成功。
 
 新版本確認失敗時，**先重新驗證舊 slot**，通過後才增加 generation 切回並再次驗證 edge。舊 slot 不健康時維持目前 target，不把流量切向已停止的服務。工具輸出結構化 `code`、`primaryCode`、`rollbackCode`，分別保留原始失敗與回滾失敗的安全錯誤碼；例如 `rollback_target_unhealthy`、`rollback_publish_failed`、`rollback_ack_failed`。回滾成功仍以 `switch_failed_rolled_back` 回報這次發版失敗。不嘗試重新送出使用者請求。
 
