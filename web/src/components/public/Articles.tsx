@@ -113,7 +113,9 @@ function Coverage({ result }: { result: SearchResult }) {
     body?.status === 'indexed' || body?.indexVersion === WHOLE_BODY_INDEX || result.coverage.type === HISTORICAL_COVERAGE_TYPE;
   return (
     <div className="space-y-2.5" data-search-coverage="">
-      <h3 className={methodHeading}>這次搜尋的範圍</h3>
+      <h3 id="search-coverage" tabIndex={-1} className={`${methodHeading} scroll-mt-24`}>
+        這次搜尋的範圍
+      </h3>
       <p>{metadataText(result.coverage)}</p>
       <p>{historicalBodyText(body, wholeBody)}</p>
       <p>
@@ -289,11 +291,17 @@ export default function ArticlesView({
   const filtered = filterLatestPosts(latest, effective);
   return (
     <div className="space-y-5 pb-8">
-      <header>
+      <header className={searching ? 'flex flex-wrap items-baseline gap-x-3 [overflow-wrap:anywhere]' : undefined}>
         <h1 className="text-2xl font-semibold tracking-tight">{searching ? `搜尋「${asked.q}」` : '最新文章'}</h1>
-        <p className="mt-1 text-[0.9375rem] leading-7 text-zinc-700 dark:text-zinc-300">
-          {searching ? '在已收錄文章的標題、摘要與正文中搜尋。' : '各部落格剛發表的文章，點標題回到作者的網站閱讀。'} <MethodLink />
-        </p>
+        {searching ? (
+          <span className="text-sm text-zinc-600 dark:text-zinc-400">
+            {search.status === 'ready' ? <MethodLink targetId="search-coverage" label="搜尋範圍" /> : <MethodLink label="資料來源" />}
+          </span>
+        ) : (
+          <p className="mt-1 text-[0.9375rem] leading-7 text-zinc-700 dark:text-zinc-300">
+            各部落格剛發表的文章，點標題回到作者的網站閱讀。 <MethodLink />
+          </p>
+        )}
       </header>
       <SearchBox
         action="/articles/"

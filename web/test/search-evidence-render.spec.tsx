@@ -124,6 +124,23 @@ describe('shared article list title', () => {
     expect(row($, 30001).find('bdi')).toHaveLength(0);
   });
 
+  test('search groups byline and source, with only technical evidence folded under the match label', () => {
+    const $ = render(
+      answer(partial, [
+        { ...bodyHit, author: '小滿' },
+        { ...metadataHit, author: '  ' },
+      ]),
+    );
+    const hit = row($, 20875);
+    expect(hit.find('bdi').parent().siblings('[data-analytics="open_original"]').length).toBeGreaterThan(0);
+    expect(hit.find('details:not([open]) > summary').text()).toBe('內文相符');
+    expect(hit.find('details [data-search-evidence]').text()).toContain('文章 #20875');
+    expect(outsideText($)).toContain('小滿');
+    expect(outsideText($)).toContain(SNIPPET);
+    expect(outsideText($)).not.toContain('文章 #20875');
+    expect(row($, 30001).find('bdi')).toHaveLength(0);
+  });
+
   test('an entity-encoded title is decoded once for display; the thumbnail label matches; markup stays text', () => {
     const encoded = {
       ...metadataHit,
@@ -196,6 +213,8 @@ describe('search coverage', () => {
     const $ = render(answer(partial));
     // The scope is explanation: it waits in the page's closed 本頁的資料來源與計算方式, not above the results.
     expect($('#method [data-search-coverage]').length).toBe(1);
+    expect($('header a[href="#search-coverage"]').text()).toContain('搜尋範圍');
+    expect($('#method #search-coverage[tabindex="-1"]').text()).toBe('這次搜尋的範圍');
     expect(outsideText($)).not.toContain('標題、摘要、部落格名稱與公開標籤');
     const text = coverageText($);
     expect(text).toContain(
