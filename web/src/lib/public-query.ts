@@ -97,6 +97,21 @@ export function catalogFiltersOf(query: CatalogQuery): CatalogFilters {
   };
 }
 
+/** Shared by directory links and OPML. Only a paging link supplies a page number. */
+export function catalogLinkQuery({ q, category, genre, status, kind, sort, dir, limit }: CatalogFilters): CatalogQuery {
+  // With a search, dropping an explicit latest-first order would switch the next page to best match.
+  const defaultOrder = sort === 'relevance' || (!q && sort === 'latest' && dir === 'desc');
+  return {
+    q,
+    category,
+    genre,
+    status: statusCodeOf(status),
+    kind,
+    ...(defaultOrder ? {} : { sort, dir }),
+    ...(limit === 50 ? {} : { limit: String(limit) }),
+  };
+}
+
 /** Same-origin path for a catalog query, keys in a fixed order. */
 export function catalogApiPath(query: CatalogQuery): string {
   const params = new URLSearchParams();
