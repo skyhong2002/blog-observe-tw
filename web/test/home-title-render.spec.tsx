@@ -313,6 +313,23 @@ describe('homepage centre: body citations', () => {
     expect(cards.eq(1).find('h3 a').text()).toBe(SHOWN);
   });
 
+  test('the phone shortcut leads to articles and shows a dated source and original before citations', async () => {
+    answer(OVERVIEW, overview({ totals: { blogs: 1234, posts: 544286 } }));
+    const $ = await renderHome();
+    const lead = $('.mobileLatest');
+    expect(lead.find('a[href="/articles/"]').text()).toContain('最新文章');
+    expect(lead.find('a[href="/blogs/c/"]').text()).toBe('丙');
+    expect(lead.find('time').attr('datetime')).toBe(PUBLISHED);
+    expect(lead.find('a[href="https://c.example/p/3"]').text()).toBe(`${SHOWN} &#038;`);
+    expect(lead.nextAll('.columns')).toHaveLength(1);
+    expect($('.brief').text()).toContain('1,234');
+    expect($('.brief').text()).toContain('544,286');
+    answer(OVERVIEW, overview({ recentBlogs: [] }));
+    const empty = await renderHome();
+    expect(empty('.mobileLatest a').length).toBe(2);
+    expect(empty('.mobileLatest a').attr('href')).toBe('/articles/');
+  });
+
   test('the three retired blocks are gone; the right sidebar and its recent-blog title stay', async () => {
     answer(OVERVIEW, overview({ mentions: mentions([mention()]) }));
     const $ = await renderHome();
@@ -327,7 +344,7 @@ describe('homepage centre: body citations', () => {
     expect($('body').text()).not.toContain('只列共同關鍵字詞庫的話題。');
     expect($('body').text()).not.toContain('同站貢獻逐次遞減');
     expect($('body').text()).not.toContain('RSS 標籤與共同詞彙分開列出');
-    const recent = $('a[href="https://c.example/p/3"]');
+    const recent = $('aside a[href="https://c.example/p/3"]');
     expect(recent.text()).toBe(`${SHOWN} &#038;`);
     expect(recent.attr('title')).toBe(`${SHOWN} &#038;`);
     // The mark and tagline render with the overview, before any topic read.

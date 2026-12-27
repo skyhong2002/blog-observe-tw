@@ -152,6 +152,20 @@ describe('homepage citations are links the article writes about in a sentence', 
     expect(HOME_MENTIONS_SQL).toContain(')<=5');
     expect(HOME_MENTIONS_SQL).not.toMatch(/原始文章|©/);
   });
+  it('starts a long lead at a word boundary without splitting a name, emoji or the anchor', () => {
+    const tail = '甲'.repeat(36);
+    expect(mentionQuote(`作者 Lazy ${tail}網站。`, '網站')).toBe(`…${tail}網站。`);
+    expect(mentionQuote(`作者 🏔️${'甲'.repeat(39)}網站。`, '網站')).toBe(`…${'甲'.repeat(39)}網站。`);
+    expect(mentionQuote(`${'a'.repeat(60)}Weblog。`, 'Weblog')).toBe('…Weblog。');
+  });
+
+  it('drops a potentially clipped trailing word at the parser cap, without losing linked text', () => {
+    const text = '甲'.repeat(313);
+    expect(mentionQuote(`網站${text} extr`, '網站')).toBe(`網站${text}…`);
+    expect(mentionQuote(`Weblog${'X'.repeat(314)}`, 'Weblog')).toBe('Weblog…');
+    expect(mentionQuote('網站 extraordinary', '網站')).toBe('網站 extraordinary');
+  });
+
   it('quotes the sentence holding the link and marks omitted text with …', () => {
     expect(mentionQuote('今天看 R 的這篇文章，其中這句話讓我覺得很有意思', 'R')).toBe('今天看 R 的這篇文章，其中這句話讓我覺得很有意思');
     expect(mentionQuote('前一句。「Y」的文筆像水；很好。後一句。', '「Y」')).toBe('…「Y」的文筆像水；很好。…');
