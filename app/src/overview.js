@@ -21,18 +21,28 @@ export function loadOverview(pool, { home = false, view = home ? 'home' : 'full'
     cache = new TopicResponseCache(60000, 1);
     overviewCaches.set(pool, cache);
   }
-  return cache.get(
+  // Promise.all rejects before its siblings finish. Report that first failure immediately,
+  // but keep this overview's slot until all the reads it started have settled.
+  /** @type {PromiseWithResolvers<never>} */
+  const failure = Promise.withResolvers();
+  const together = (reads) =>
+    Promise.all(reads).catch(async (error) => {
+      failure.reject(error);
+      await Promise.allSettled(reads);
+      throw error;
+    });
+  const work = cache.get(
     `overview:${view}`,
     async () => {
       switch (view) {
         case 'home':
-          return loadHomeProjection(pool, { onFailure, candidates });
+          return loadHomeProjection(pool, { onFailure, candidates, together });
         case 'articles': {
           const ids = await candidates?.articles().catch(() => undefined);
           return projectOverviewArticles(pool, await readOverviewPosts(pool, ids), onFailure);
         }
         case 'tags': {
-          const [[tags], [[{ updatedAt }]]] = await Promise.all([
+          const [[tags], [[{ updatedAt }]]] = await together([
             readOverviewTags(pool),
             overviewRead(pool, 'full.totals', () =>
               pool.query("SELECT MAX(last_crawl_success_at) AS updatedAt FROM blogs WHERE status='verified'"),
@@ -41,12 +51,13 @@ export function loadOverview(pool, { home = false, view = home ? 'home' : 'full'
           return { tags, updatedAt };
         }
         default:
-          return loadProjection(pool, { onFailure });
+          return loadProjection(pool, { onFailure, together });
       }
     },
     // Reserve two of the eight slots so article and ranking traffic cannot block every homepage read.
     view === 'home' ? 8 : 6,
   );
+  return Promise.race([work, failure.promise]);
 }
 export function invalidateOverviewCache(pool) {
   overviewCaches.get(pool)?.clear();
@@ -140,7 +151,7 @@ async function readHomeRecent(pool, candidates) {
  * Compact recentBlogs intentionally omit description and postCount: the home sidebar only
  * renders identity, the latest article and its timestamp. Full overview retains those fields.
  * All SQL reads remain fresh and use the same admission boundary as the full projection. */
-async function loadHomeProjection(pool, { onFailure, candidates } = {}) {
+async function loadHomeProjection(pool, { onFailure, candidates, together } = {}) {
   let mentions;
   try {
     mentions = await overviewRead(pool, 'home.mentions', () =>
@@ -167,7 +178,7 @@ async function loadHomeProjection(pool, { onFailure, candidates } = {}) {
       items: [],
     };
   }
-  const [authorRows, totalRows] = await Promise.all([
+  const [authorRows, totalRows] = await together([
     overviewRead(pool, 'home.authors', () => pool.query(HOME_AUTHORS_SQL)),
     overviewRead(pool, 'home.totals', () =>
       pool.query(`SELECT (SELECT COUNT(*) FROM blogs WHERE status='verified') AS blogs,
@@ -285,8 +296,8 @@ async function projectOverviewArticles(pool, [posts], onFailure) {
 
 /** Read-only projection for the shared Next UI. Counts describe indexed data,
  * not traffic, quality, or growth. No sibling database is queried. */
-async function loadProjection(pool, { onFailure } = {}) {
-  const [postRows, tagRows, authorRows, blogRows, totalRows, recentRows] = await Promise.all([
+async function loadProjection(pool, { onFailure, together } = {}) {
+  const [postRows, tagRows, authorRows, blogRows, totalRows, recentRows] = await together([
     readOverviewPosts(pool),
     readOverviewTags(pool),
     overviewRead(pool, 'full.authors', () => pool.query(FULL_AUTHORS_SQL)),

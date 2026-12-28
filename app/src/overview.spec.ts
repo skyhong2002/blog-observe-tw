@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildApp } from './app.js';
-import { loadOverview } from './overview.js';
+import { invalidateOverviewCache, loadOverview } from './overview.js';
 
 describe('read-only frontend projection', () => {
   it('home view queries only its bounded visible rows and omits the full blog catalog', async () => {
@@ -232,6 +232,39 @@ describe('read-only frontend projection', () => {
     await loadOverview(pool);
     expect(query).toHaveBeenCalledTimes(50);
   });
+  it.each([
+    ['home', 8, 'chosen.displayName', 'home.authors'],
+    ['tags', 6, 'agg.postCount', 'full.tags'],
+    ['full', 6, 'p.guid', 'full.posts'],
+  ] as const)('holds %s admission after a parallel failure until the sibling settles', async (view, limit, failing, queryStage) => {
+    const sibling = Promise.withResolvers<void>();
+    let blocked = 0;
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes(failing)) throw Error('first failure');
+      if (sql.includes('AS blogs,') || sql.startsWith('SELECT MAX(last_crawl_success_at)')) {
+        blocked++;
+        await sibling.promise;
+      }
+      return [[]];
+    });
+    const pool = { query };
+    const read = () => loadOverview(pool, { view });
+    try {
+      // Readers must get the original error without waiting for the blocked totals query.
+      await Promise.all(Array.from({ length: limit }, () => expect(read()).rejects.toMatchObject({ queryStage })));
+      expect(blocked).toBe(limit);
+      const started = query.mock.calls.length;
+      invalidateOverviewCache(pool);
+      await expect(read()).rejects.toMatchObject({ statusCode: 503, message: 'topic_cache_busy' });
+      expect(query).toHaveBeenCalledTimes(started);
+    } finally {
+      sibling.reject(Error('late failure'));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    // Capacity returns even when the last sibling failed.
+    await expect(read()).rejects.toMatchObject({ queryStage });
+  });
+
   it('returns separate indexed counts and the actual collection timestamp', async () => {
     const responses = [
       [{ title: '一張照片', publishedAt: null }],
