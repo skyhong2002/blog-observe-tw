@@ -24,6 +24,7 @@ import {
   type CatalogSort,
   catalogApiPath,
   catalogFiltersOf,
+  catalogLinkQuery,
   catalogOpmlPath,
   catalogQueryOf,
   isCatalogBaseline,
@@ -174,24 +175,17 @@ export default function BlogCatalogView({
   /** Showing the previous answer while the next search loads. */
   busy?: boolean;
 }) {
-  const { q, sort, dir, genre, status: blogStatus, kind = '', limit } = filters;
-  const query = { q, sort, dir, genre, status: statusCodeOf(blogStatus), kind, ...(limit !== 50 ? { limit: String(limit) } : {}) };
+  const { q, sort, dir } = filters;
+  const query = catalogLinkQuery(filters);
   const { genres = [], statuses, kinds = [], blogs: rows } = data;
   const { page, pages, total } = data.pagination;
   const ready = status === 'ready';
   const words = q ? [...new Set(fold(q).split(' ').filter(Boolean))] : [];
   const ascendingFirst = new Set<CatalogSort>(['name', 'category', 'status']);
   const href = (patch: Record<string, string | null>) => {
-    // Empty filters and the default orders (latest first; best match while searching) stay out of the link, so a
-    // search started from it still ranks by match.
     const params = new URLSearchParams(
       Object.entries(query).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== ''),
     );
-    if (sort === 'relevance' || (sort === 'latest' && dir === 'desc')) {
-      params.delete('sort');
-      params.delete('dir');
-    }
-    params.delete('page');
     for (const [key, value] of Object.entries(patch)) {
       if (value === null) params.delete(key);
       else params.set(key, value);
