@@ -4,6 +4,8 @@ import { aliasesFromStoredEvidence, type StoredAliasEvidence } from './alias-evi
 import { countDirectMentionEvidence, projectRelationEvidence } from './evidence.ts';
 import { compilePublicationAliases } from './identity.ts';
 import { PARSER_VERSION, parseArticleLinks } from './parser.ts';
+import { PUBLIC_RELATION } from './public-relation.ts';
+import { readBlogRelations } from './routes.ts';
 import { loadAliases } from './store.ts';
 
 const now = new Date('2026-10-13T00:00:00Z');
@@ -108,6 +110,24 @@ describe('offline stored alias evidence', () => {
       expect(resolver.resolve('https://gogojp.tw/post')).toBeNull();
     }
   });
+});
+
+it('starts both evidence queries from profile articles and articles linking to the profile', async () => {
+  const query = vi.fn(async (sql: string, _values: unknown[]) => (sql.includes('COUNT(*)') ? [[{ count: 0 }]] : [[]]));
+  const profile = await readBlogRelations({ query } as unknown as Pool, { id: 39 }, 90);
+  const end = new Date(profile.generatedAt);
+  const start = new Date(end.getTime() - 90 * 86400000);
+  const reads = query.mock.calls.filter(([sql]) => sql.includes('l.anchor_text anchor'));
+  expect(reads).toHaveLength(2);
+  for (const [sql, values] of reads) {
+    expect(sql).toMatch(/^SET STATEMENT max_statement_time=0\.25 FOR /);
+    expect(sql).toContain('SELECT id FROM posts WHERE blog_id=? AND published_at BETWEEN ? AND ?');
+    expect(sql).toContain('UNION SELECT source_post_id FROM relation_links WHERE target_blog_id=?');
+    expect(sql).toContain('STRAIGHT_JOIN relation_links');
+    expect(sql).toContain(PUBLIC_RELATION);
+    expect(sql).toContain('(l.source_blog_id=? OR l.target_blog_id=?)');
+    expect(values).toEqual([39, start, end, 39, 39, 39, start, end]);
+  }
 });
 
 describe('raw links and distinct article counts', () => {

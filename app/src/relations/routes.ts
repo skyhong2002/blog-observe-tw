@@ -505,29 +505,37 @@ export function readBlogRelations(pool: Pool, blog: { id: number }, days: number
     );
     const ids = [...new Set([Number(blog.id), ...edges.flatMap((e) => [e.sourceBlogId, e.targetBlogId])])];
     const [nodes] = await pool.query<RowDataPacket[]>("SELECT id,slug,name FROM blogs WHERE id IN (?) AND status='verified'", [ids]);
+    // Drive both reads from article IDs so MariaDB doesn't scan all observations for the two-way OR.
+    // UNION visits each article once even if it links to this blog repeatedly. Filter individual links below.
+    const evidenceFrom = `FROM (
+        SELECT id FROM posts WHERE blog_id=? AND published_at BETWEEN ? AND ?
+        UNION SELECT source_post_id FROM relation_links WHERE target_blog_id=?
+      ) relevant STRAIGHT_JOIN posts p ON p.id=relevant.id
+      STRAIGHT_JOIN relation_links l ON l.source_post_id=p.id
+      JOIN blogs a ON a.id=l.source_blog_id JOIN blogs b ON b.id=l.target_blog_id
+      JOIN relation_observations o ON o.post_id=l.source_post_id`;
+    const evidenceParams = [blog.id, cutoff, now, blog.id, blog.id, blog.id, cutoff, now];
     const [evidence] = await pool.query<RowDataPacket[]>(
       `SET STATEMENT max_statement_time=0.25 FOR SELECT p.id postId,p.title postTitle,p.url postUrl,l.target_url targetUrl,l.anchor_text anchor,p.published_at publishedAt,
       l.source_blog_id sourceBlogId,l.target_blog_id targetBlogId,l.location,l.context,
       target_post.id targetPostId,
       l.observed_at observedAt,o.parser_version matchVersion
-      FROM relation_links l JOIN posts p ON p.id=l.source_post_id JOIN blogs a ON a.id=l.source_blog_id JOIN blogs b ON b.id=l.target_blog_id
-      JOIN relation_observations o ON o.post_id=l.source_post_id
+      ${evidenceFrom}
       LEFT JOIN posts target_post ON target_post.id=l.target_post_id AND target_post.blog_id=l.target_blog_id
         AND (target_post.published_at IS NULL OR target_post.published_at<=UTC_TIMESTAMP())
       WHERE ${PUBLIC_RELATION} AND l.location='body' AND (l.source_blog_id=? OR l.target_blog_id=?) AND l.source_blog_id<>l.target_blog_id
       AND a.status='verified' AND b.status='verified' AND p.published_at>=? AND p.published_at<=?
       ORDER BY p.published_at DESC,l.source_post_id,l.ordinal LIMIT 21`,
-      [blog.id, blog.id, cutoff, now],
+      evidenceParams,
     );
     const [nonBodyEvidence] = await pool.query<RowDataPacket[]>(
       `SET STATEMENT max_statement_time=0.25 FOR SELECT p.id postId,p.title postTitle,p.url postUrl,l.target_url targetUrl,l.anchor_text anchor,p.published_at publishedAt,
       l.source_blog_id sourceBlogId,l.target_blog_id targetBlogId,l.location,l.context,l.observed_at observedAt,o.parser_version matchVersion
-      FROM relation_links l JOIN posts p ON p.id=l.source_post_id JOIN blogs a ON a.id=l.source_blog_id JOIN blogs b ON b.id=l.target_blog_id
-      JOIN relation_observations o ON o.post_id=l.source_post_id
+      ${evidenceFrom}
       WHERE ${PUBLIC_RELATION} AND l.location IN ('blogroll','sidebar','comment') AND (l.source_blog_id=? OR l.target_blog_id=?)
       AND l.source_blog_id<>l.target_blog_id AND a.status='verified' AND b.status='verified' AND p.published_at>=? AND p.published_at<=?
       ORDER BY p.published_at DESC,l.source_post_id,l.ordinal LIMIT 21`,
-      [blog.id, blog.id, cutoff, now],
+      evidenceParams,
     );
     const projectEvidence = (r: RowDataPacket) => ({
       postId: Number(r.postId),
