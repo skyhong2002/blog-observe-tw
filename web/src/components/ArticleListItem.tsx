@@ -62,7 +62,7 @@ export default function ArticleListItem({
                 title
               )}
             </h3>
-            <PostTags tags={post.tags} total={post.tagCount} max={5} oneLineOnPhones />
+            <PostTags tags={post.tags} total={post.tagCount} max={5} className="min-w-0 max-sm:leading-5" />
           </div>
           {snippet && <p className="mt-0.5 line-clamp-3 text-xs leading-5 text-zinc-600 dark:text-zinc-400">{snippet}</p>}
           {!snippet && article.description && (
